@@ -84,6 +84,24 @@ class _GameScreenState extends State<GameScreen> {
     final id = loc['id'] as String?;
     return id ?? _currentLocation.toLowerCase().replaceAll(' ', '_');
   }
+
+  /// Resolve a location id to its display name (e.g. "gala_atrium" → "The Celestial Sphere Atrium").
+  String _locationName(String idOrName) {
+    final loc = _allLocations.firstWhere(
+      (l) => l['id'] == idOrName,
+      orElse: () => <String, dynamic>{},
+    );
+    return (loc['name'] as String?) ?? idOrName;
+  }
+
+  /// Resolve a location display name to its id (reverse of _locationName).
+  String _locationId(String nameOrId) {
+    final loc = _allLocations.firstWhere(
+      (l) => l['name'] == nameOrId,
+      orElse: () => <String, dynamic>{},
+    );
+    return (loc['id'] as String?) ?? nameOrId.toLowerCase().replaceAll(' ', '_');
+  }
   
   // Inventory tracking
   final List<Item> _myInventory = [];
@@ -101,7 +119,12 @@ class _GameScreenState extends State<GameScreen> {
       _myPlayerId = widget.myPlayerId;
     }
     if (widget.startingLocation != null && widget.startingLocation!.isNotEmpty) {
-      _currentLocation = widget.startingLocation!;
+      // startingLocation is an id (e.g. "gala_atrium"); resolve to display name
+      final startLoc = _allLocations.firstWhere(
+        (l) => l['id'] == widget.startingLocation,
+        orElse: () => <String, dynamic>{},
+      );
+      _currentLocation = (startLoc['name'] as String?) ?? widget.startingLocation!;
     }
     if (widget.locations != null) {
       _allLocations = widget.locations!.map((l) => Map<String, dynamic>.from(l)).toList();
@@ -504,7 +527,7 @@ class _GameScreenState extends State<GameScreen> {
       if (type == 'info_share') return true;
       
       // Other tasks must be at specific location
-      return location == _currentLocation;
+      return location == _currentLocationId;
     }).toList();
     
     final tasksElsewhere = _myTasks.where((t) {
@@ -516,7 +539,7 @@ class _GameScreenState extends State<GameScreen> {
       // Info_share is never "elsewhere"
       if (type == 'info_share') return false;
       
-      return location != _currentLocation;
+      return location != _currentLocationId;
     }).toList();
     
     final completedTasks = _myTasks.where((t) => t['status'] == 'completed').toList();
@@ -851,7 +874,7 @@ class _GameScreenState extends State<GameScreen> {
   Widget _buildWhosHere() {
     // Get players at current location (excluding self)
     final playersHere = _allPlayers.where((player) => 
-      player['location'] == _currentLocation && player['id'] != _myPlayerId
+      player['location'] == _currentLocationId && player['id'] != _myPlayerId
     ).toList();
     
     // Get NPCs at current location — NPC locations use IDs, not display names
@@ -1243,7 +1266,7 @@ class _GameScreenState extends State<GameScreen> {
                         setState(() {
                           _currentLocation = location;
                         });
-                        widget.wsService.moveLocation(location);
+                        widget.wsService.moveLocation(_locationId(location));
                         _showSnackBar('Traveled to $location', color: AppColors.success);
                       },
                       style: ElevatedButton.styleFrom(
@@ -1519,13 +1542,15 @@ class _GameScreenState extends State<GameScreen> {
         child: needsTravel
             ? OutlinedButton.icon(
                 onPressed: () {
-                  _currentLocation = taskLocation;
+                  setState(() {
+                    _currentLocation = _locationName(taskLocation!);
+                  });
                   widget.wsService.moveLocation(taskLocation);
-                  _showSnackBar('Traveled to $taskLocation', color: AppColors.success);
+                  _showSnackBar('Traveled to ${_locationName(taskLocation!)}', color: AppColors.success);
                 },
                 icon: Icon(Icons.directions_walk, size: 16, color: AppColors.accentPrimary),
                 label: Text(
-                  'Travel to $taskLocation',
+                  'Travel to ${_locationName(taskLocation!)}',
                   style: TextStyle(
                     color: AppColors.accentPrimary,
                     fontSize: 14,
@@ -1589,13 +1614,15 @@ class _GameScreenState extends State<GameScreen> {
         child: needsTravel
             ? OutlinedButton.icon(
                 onPressed: () {
-                  _currentLocation = taskLocation;
+                  setState(() {
+                    _currentLocation = _locationName(taskLocation!);
+                  });
                   widget.wsService.moveLocation(taskLocation);
-                  _showSnackBar('Traveled to $taskLocation', color: AppColors.success);
+                  _showSnackBar('Traveled to ${_locationName(taskLocation!)}', color: AppColors.success);
                 },
                 icon: Icon(Icons.directions_walk, size: 16, color: AppColors.accentPrimary),
                 label: Text(
-                  'Travel to $taskLocation',
+                  'Travel to ${_locationName(taskLocation!)}',
                   style: TextStyle(
                     color: AppColors.accentPrimary,
                     fontSize: 14,
@@ -2106,7 +2133,7 @@ class _GameScreenState extends State<GameScreen> {
   void _showTransferDialog(Item item) {
     // Get players in same location
     final playersHere = _allPlayers.where((p) {
-      return p['id'] != _myPlayerId && p['location'] == _currentLocation;
+      return p['id'] != _myPlayerId && p['location'] == _currentLocationId;
     }).toList();
     
     if (playersHere.isEmpty) {
