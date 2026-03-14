@@ -550,6 +550,9 @@ class ScenarioValidator:
             self.check_cover_story_depth()      # Rule 38
             self.check_cross_role_info_chain()  # Rule 39
 
+        # Objective gating (Rule 41)
+        self.check_objective_location_gating()  # Rule 41
+
         return self.report
     
     # Validation check methods
@@ -1269,6 +1272,37 @@ class ScenarioValidator:
                     "and add 'Outcome X' as a prerequisite on one of Role B's tasks."
                 )
             ))
+
+
+    def check_objective_location_gating(self):
+        """Rule 41: If objective_location_id is known, tasks there should have cross-role prerequisites."""
+        # This check only works on JSON data; markdown validator has limited visibility
+        # into the objective_location_id. We check for tasks at the last location
+        # (which is typically the objective) that have no cross-role prerequisites.
+        if len(self.roles) < 2:
+            return
+
+        if not self.locations:
+            return
+
+        # Heuristic: the last parsed location is typically the objective location
+        last_loc = list(self.locations.values())[-1] if self.locations else None
+        if not last_loc:
+            return
+
+        last_loc_name = last_loc.name if hasattr(last_loc, 'name') else str(last_loc)
+        tasks_at_last = [t for t in self.tasks.values() if t.location == last_loc_name]
+
+        for task in tasks_at_last:
+            if not task.prerequisites:
+                self.report.add_issue(ValidationIssue(
+                    rule_number=41,
+                    level=ValidationLevel.WARNING,
+                    title="Objective Location Task Has No Prerequisites",
+                    message=f"Task '{task.id}' at potential objective location '{last_loc_name}' has no prerequisites.",
+                    details=["Tasks at the final objective location should require cross-role coordination."],
+                    fix_suggestion="Add a prerequisite from a different role's task or outcome."
+                ))
 
 
 def main():

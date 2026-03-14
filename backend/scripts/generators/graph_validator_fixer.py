@@ -77,6 +77,7 @@ class GraphValidator:
             self._validate_handoff_items()
             self._validate_starting_tasks()
             self._validate_task_balance()
+            self._validate_objective_gating()
 
             if not self.errors:
                 print(f"✅ Validation passed on iteration {iteration + 1}!")
@@ -571,6 +572,62 @@ class GraphValidator:
             elif count > 8:
                 self.warnings.append(f"role_{role}_too_many_tasks: {count}")
     
+    def _validate_objective_gating(self):
+        """Rule 41: Objective location tasks/items must have cross-role gating.
+
+        Skipped if objective_location_id is not set.
+        """
+        obj_loc = getattr(self.graph, 'objective_location_id', None)
+        if not obj_loc:
+            return
+
+        task_by_id = {t.id: t for t in self.graph.tasks}
+        obj_tasks = [t for t in self.graph.tasks if t.location == obj_loc]
+
+        for task in obj_tasks:
+            has_cross_role_prereq = False
+            for prereq in task.prerequisites:
+                if prereq.type == "task":
+                    pt = task_by_id.get(prereq.id)
+                    if pt and pt.assigned_role != task.assigned_role:
+                        has_cross_role_prereq = True
+                        break
+                elif prereq.type == "outcome":
+                    for t2 in self.graph.tasks:
+                        if t2.assigned_role != task.assigned_role and prereq.id in (t2.target_outcomes or []):
+                            has_cross_role_prereq = True
+                            break
+                if has_cross_role_prereq:
+                    break
+
+            if not has_cross_role_prereq and task.prerequisites:
+                self.warnings.append(
+                    f"Rule 41: Task {task.id} at objective location '{obj_loc}' has no cross-role prerequisite"
+                )
+            elif not task.prerequisites:
+                self.warnings.append(
+                    f"Rule 41: Task {task.id} at objective location '{obj_loc}' has ZERO prerequisites (starting task at vault)"
+                )
+
+        # Check for non-hidden items at the objective location
+        for item in self.graph.items:
+            if item.location == obj_loc and not item.hidden:
+                self.warnings.append(
+                    f"Rule 41: Item '{item.name}' ({item.id}) at objective location is NOT hidden"
+                )
+                # Auto-fix: make it hidden
+                item.hidden = True
+                if not item.unlock_prerequisites:
+                    latest_tasks = sorted(
+                        [t for t in self.graph.tasks if t.prerequisites],
+                        key=lambda t: t.act, reverse=True,
+                    )
+                    if latest_tasks:
+                        item.unlock_prerequisites.append(
+                            Prerequisite(type="task", id=latest_tasks[0].id)
+                        )
+                self.fixes.append(f"Rule 41 fix: Set item '{item.name}' at objective location to hidden=True")
+
     def _apply_fixes(self) -> bool:
         """
         Apply deterministic fixes to errors

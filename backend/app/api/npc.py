@@ -201,6 +201,7 @@ async def start_conversation(request: StartConversationRequest) -> StartConversa
             difficulty=difficulty,
             game_state=game_state,
             target_outcomes=request.target_outcomes,
+            task_description=request.task_description,
         )
         
         # Build objectives for frontend - only the outcomes the player's task needs

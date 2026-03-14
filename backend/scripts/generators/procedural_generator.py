@@ -140,6 +140,8 @@ class ScenarioGraph:
     timeline_minutes: int = 120
     briefing: Dict = field(default_factory=dict)
     narrative_beats: List[Dict] = field(default_factory=list)
+    objective_location_id: Optional[str] = None
+    objective_item_hint: Optional[str] = None
 
 
 @dataclass
@@ -245,6 +247,8 @@ class ProceduralGraphGenerator:
         llm_setting = _generate_setting_with_llm(scenario_id, role_ids, self.config)
 
         # 2. Use LLM locations if available, else fall back to templates
+        objective_location_id = None
+        objective_item_hint = None
         if llm_setting and llm_setting.get("locations"):
             locations = [
                 Location(
@@ -257,11 +261,24 @@ class ProceduralGraphGenerator:
                 for loc in llm_setting["locations"]
             ]
             objective = llm_setting.get("objective") or self._generate_objective(scenario_id)
+            objective_location_id = llm_setting.get("objective_location_id")
+            objective_item_hint = llm_setting.get("objective_item_hint")
             _p(f"Setting generated: {len(locations)} locations — {objective[:80]}")
+            if objective_location_id:
+                _p(f"  Objective location: {objective_location_id}, item hint: {objective_item_hint or '(none)'}")
         else:
             locations = self._generate_locations_fallback(scenario_id)
             objective = self._generate_objective(scenario_id)
             _p(f"Setting generated (fallback): {len(locations)} locations")
+
+        # Validate objective_location_id against generated locations
+        location_ids = {loc.id for loc in locations}
+        if objective_location_id and objective_location_id not in location_ids:
+            logger.warning(f"[setting] objective_location_id '{objective_location_id}' not in locations, falling back to last location")
+            objective_location_id = locations[-1].id if locations else None
+        elif not objective_location_id and locations:
+            objective_location_id = locations[-1].id
+            logger.info(f"[setting] No objective_location_id from LLM, defaulting to last location: {objective_location_id}")
 
         # npc_placement maps archetype_id -> location_id (from LLM, may be None/empty)
         npc_placement = llm_setting.get("npc_placement", {}) if llm_setting else {}
@@ -274,7 +291,7 @@ class ProceduralGraphGenerator:
         npcs = self._generate_npcs(locations, npc_placement)
         
         # 5. Generate task graph (the critical part)
-        tasks = self._generate_task_graph(role_ids, locations, items, npcs)
+        tasks = self._generate_task_graph(role_ids, locations, items, npcs, objective_location_id)
 
         task_type_counts = {}
         for t in tasks:
@@ -289,7 +306,9 @@ class ProceduralGraphGenerator:
             items=items,
             npcs=npcs,
             tasks=tasks,
-            timeline_minutes=self.config.timeline_minutes
+            timeline_minutes=self.config.timeline_minutes,
+            objective_location_id=objective_location_id,
+            objective_item_hint=objective_item_hint,
         )
 
         # 6. Pre-enrichment structural validation.
@@ -317,13 +336,29 @@ class ProceduralGraphGenerator:
         #    task target_outcomes to match.
         _enrich_graph_with_llm(graph, role_ids, progress_fn=progress_fn)
 
+        # 7b. Protect the objective item (must run AFTER enrichment so items have real names)
+        if graph.objective_item_hint:
+            self._protect_objective_item(graph)
+            _p(f"Objective item protection applied")
+
         # 8. Post-enrichment graph guarantees — run AFTER enrichment so these use
         #    the real LLM-generated outcome IDs, not placeholder stubs.
         if len(role_ids) > 1:
             self._ensure_cross_role_chain(graph.tasks)
         self._ensure_minimum_cross_role_tasks(graph.tasks, role_ids, graph.items)
 
-        # 8b. Post-enrichment structural check — the cross-role wiring in step 8 can
+        # 8b. Enforce narrative ordering: climax tasks need cross-role prereqs
+        if graph.objective_location_id and len(role_ids) > 1:
+            self._enforce_narrative_ordering(graph, role_ids)
+            _p(f"Narrative ordering enforced for objective location: {graph.objective_location_id}")
+
+        # 8c. Prune NPCs with zero task references (after cross-role conversions may orphan NPCs)
+        self._prune_unused_npcs(graph)
+
+        # 8d. Swap diversion task outcomes: info → action where appropriate
+        self._fix_diversion_outcomes(graph)
+
+        # 8e. Post-enrichment structural check — the cross-role wiring can
         #     introduce new edges. Try to fix before aborting.
         post_cycles = _detect_cycles_raw(graph.tasks)
         if post_cycles:
@@ -479,13 +514,14 @@ class ProceduralGraphGenerator:
         role_ids: List[str],
         locations: List[Location],
         items: List[Item],
-        npcs: List[NPC]
+        npcs: List[NPC],
+        objective_location_id: Optional[str] = None,
     ) -> List[Task]:
         """
         Generate a valid task dependency graph.
         
         Algorithm:
-        1. Create starting tasks for each role (no prerequisites)
+        1. Create starting tasks for each role (no prerequisites, never at objective location)
         2. Create chains of tasks with dependencies
         3. Ensure all tasks are reachable from starting tasks
         4. Add cross-role dependencies (handoffs, info shares)
@@ -493,6 +529,7 @@ class ProceduralGraphGenerator:
         """
         tasks = []
         task_counters = {role: 1 for role in role_ids}
+        self._role_used_npcs: Dict[str, Set[str]] = {role: set() for role in role_ids}
         
         # Track available prerequisite sources
         available_task_ids: Set[str] = set()
@@ -532,7 +569,8 @@ class ProceduralGraphGenerator:
                 # First task for each role is a starting task
                 if task_num == 1:
                     task = self._create_starting_task(
-                        task_id, role, locations, npcs
+                        task_id, role, locations, npcs,
+                        exclude_location_id=objective_location_id,
                     )
                 else:
                     # Create task with dependencies on previous tasks.
@@ -583,7 +621,7 @@ class ProceduralGraphGenerator:
                             task.minigame_id = mg
                             task.description = f"Complete {mg.replace('_', ' ')}"
                         elif npcs:
-                            npc = random.choice(npcs)
+                            npc = self._pick_npc_for_role(role, npcs)
                             npc_outcomes = (
                                 [i.info_id for i in npc.information_known if i.info_id]
                                 + [a.action_id for a in npc.actions_available]
@@ -625,20 +663,33 @@ class ProceduralGraphGenerator:
         
         return tasks
     
+    def _pick_npc_for_role(self, role: str, npcs: List[NPC]) -> NPC:
+        """Pick an NPC for this role, preferring ones not yet used by this role."""
+        used = self._role_used_npcs.get(role, set())
+        unused = [n for n in npcs if n.id not in used]
+        pick = random.choice(unused) if unused else random.choice(npcs)
+        self._role_used_npcs.setdefault(role, set()).add(pick.id)
+        return pick
+
     def _create_starting_task(
         self,
         task_id: str,
         role: str,
         locations: List[Location],
-        npcs: List[NPC] = None
+        npcs: List[NPC] = None,
+        exclude_location_id: Optional[str] = None,
     ) -> Task:
-        """Create a starting task (no prerequisites)"""
-        location = random.choice(locations)
+        """Create a starting task (no prerequisites, never at the objective location)"""
+        # Filter out the objective location for starting tasks
+        safe_locations = [loc for loc in locations if loc.id != exclude_location_id] if exclude_location_id else locations
+        if not safe_locations:
+            safe_locations = locations  # edge case: only one location
+        location = random.choice(safe_locations)
 
         # Roles with no minigames (e.g. Mastermind) start with an NPC or search task
         if not self._role_can_do_minigame(role):
             if npcs:
-                npc = random.choice(npcs)
+                npc = self._pick_npc_for_role(role, npcs)
                 npc_outcomes = [i.info_id for i in npc.information_known if i.info_id]
                 target_outcomes = [random.choice(npc_outcomes)] if npc_outcomes else []
                 return Task(
@@ -654,7 +705,6 @@ class ProceduralGraphGenerator:
                     npc_personality=npc.personality,
                     target_outcomes=target_outcomes,
                 )
-            # Fallback to search if no NPCs yet
             return Task(
                 id=task_id,
                 type=TaskType.SEARCH.value,
@@ -666,7 +716,6 @@ class ProceduralGraphGenerator:
                 search_items=[],
             )
 
-        # Starting tasks are usually minigames or searches
         task_type = random.choice([TaskType.MINIGAME, TaskType.SEARCH])
 
         if task_type == TaskType.MINIGAME:
@@ -681,7 +730,7 @@ class ProceduralGraphGenerator:
                 status="locked",
                 minigame_id=minigame
             )
-        else:  # SEARCH
+        else:
             return Task(
                 id=task_id,
                 type=task_type.value,
@@ -690,7 +739,7 @@ class ProceduralGraphGenerator:
                 location=location.id,
                 prerequisites=[],
                 status="locked",
-                search_items=[]  # Will be populated after items are generated
+                search_items=[]
             )
     
     def _create_dependent_task(
@@ -753,10 +802,8 @@ class ProceduralGraphGenerator:
             )
         
         elif task_type == "npc_llm":
-            # Pick a random NPC
             if npcs:
-                npc = random.choice(npcs)
-                # Target 1-2 outcomes from this NPC
+                npc = self._pick_npc_for_role(role, npcs)
                 npc_all_outcomes = [item.info_id for item in npc.information_known if item.info_id] + \
                                    [action.action_id for action in npc.actions_available]
                 
@@ -778,7 +825,6 @@ class ProceduralGraphGenerator:
                     target_outcomes=target_outcomes
                 )
             else:
-                # No NPCs available, fall back to search
                 task_type = "search"
         
         if task_type == "search":
@@ -1009,6 +1055,245 @@ class ProceduralGraphGenerator:
                         ))
                         existing_prereq_ids.add(key)
     
+    def _protect_objective_item(self, graph: ScenarioGraph) -> None:
+        """Make the objective item hidden and gated behind Act 2+ tasks from multiple roles.
+
+        Runs AFTER LLM enrichment so items have their real names for fuzzy matching.
+        """
+        hint = graph.objective_item_hint
+        obj_loc = graph.objective_location_id
+        if not hint:
+            return
+
+        # Fuzzy match: case-insensitive substring
+        hint_lower = hint.lower()
+        matched_item = None
+        for item in graph.items:
+            if hint_lower in item.name.lower() or item.name.lower() in hint_lower:
+                matched_item = item
+                break
+
+        # Fallback: first non-hidden item at the objective location
+        if not matched_item and obj_loc:
+            for item in graph.items:
+                if item.location == obj_loc and not item.hidden:
+                    matched_item = item
+                    break
+
+        if not matched_item:
+            logger.warning(f"[protect-objective] Could not match objective item hint '{hint}' to any item")
+            return
+
+        logger.info(f"[protect-objective] Matched objective hint '{hint}' to item '{matched_item.name}' ({matched_item.id})")
+
+        matched_item.hidden = True
+
+        # Gate behind Act 2+ tasks from each role (one per role)
+        roles_in_graph = set(t.assigned_role for t in graph.tasks)
+        task_by_id = {t.id: t for t in graph.tasks}
+        existing_prereq_ids = {(p.type, p.id) for p in matched_item.unlock_prerequisites}
+
+        for role in roles_in_graph:
+            role_tasks = sorted(
+                [t for t in graph.tasks if t.assigned_role == role and t.act >= 2],
+                key=lambda t: t.act, reverse=True,
+            )
+            if not role_tasks:
+                role_tasks = [t for t in graph.tasks if t.assigned_role == role and t.prerequisites]
+            if role_tasks:
+                gate_task = role_tasks[0]
+                key = ("task", gate_task.id)
+                if key not in existing_prereq_ids:
+                    matched_item.unlock_prerequisites.append(
+                        Prerequisite(type="task", id=gate_task.id)
+                    )
+                    existing_prereq_ids.add(key)
+                    logger.info(f"[protect-objective] Gated '{matched_item.name}' behind {gate_task.id} ({role})")
+
+        # Handle starting search tasks that reference this item
+        for task in graph.tasks:
+            if task.type == TaskType.SEARCH.value and matched_item.id in task.search_items:
+                if not task.prerequisites:
+                    # Starting search task references objective item — remove it
+                    task.search_items = [sid for sid in task.search_items if sid != matched_item.id]
+                    logger.info(f"[protect-objective] Removed '{matched_item.name}' from starting search {task.id}")
+                    if not task.search_items:
+                        if self._role_can_do_minigame(task.assigned_role):
+                            mg = self._pick_minigame(task.assigned_role)
+                            task.type = TaskType.MINIGAME.value
+                            task.minigame_id = mg
+                            task.description = f"Complete {mg.replace('_', ' ')}"
+                        else:
+                            task.type = TaskType.INFO_SHARE.value
+                            task.description = "Share intelligence with the team"
+
+        # Propagate unlock prereqs to search tasks that reference this item
+        for task in graph.tasks:
+            if task.type == TaskType.SEARCH.value and matched_item.id in task.search_items:
+                existing = {(p.type, p.id) for p in task.prerequisites}
+                for prereq in matched_item.unlock_prerequisites:
+                    key = (prereq.type, prereq.id)
+                    if key not in existing and prereq.id != task.id:
+                        task.prerequisites.append(
+                            Prerequisite(type=prereq.type, id=prereq.id)
+                        )
+                        existing.add(key)
+
+    def _enforce_narrative_ordering(self, graph: ScenarioGraph, role_ids: List[str]) -> None:
+        """Ensure climax tasks (at objective location) have cross-role prerequisites.
+
+        If a climax task has zero cross-role prereqs, inject one from a different role.
+        If this invalidates a starting task (removes its zero-prereq status), promote
+        the next task in the chain to become the new starting task.
+        """
+        obj_loc = graph.objective_location_id
+        if not obj_loc:
+            return
+
+        task_by_id = {t.id: t for t in graph.tasks}
+        role_code_map = {role: ROLE_CODES.get(role, role[:2].upper()) for role in role_ids}
+
+        # Find climax tasks: tasks at the objective location
+        climax_tasks = [t for t in graph.tasks if t.location == obj_loc]
+        if not climax_tasks:
+            return
+
+        # Build a map of outcomes produced by each role
+        role_outcomes: Dict[str, List[str]] = {}
+        for t in graph.tasks:
+            if t.type == TaskType.NPC_LLM.value and t.target_outcomes:
+                role_outcomes.setdefault(t.assigned_role, []).extend(t.target_outcomes)
+
+        # Also find completed tasks per role for task-type prereqs
+        role_completed_tasks: Dict[str, List[str]] = {}
+        for t in graph.tasks:
+            role_completed_tasks.setdefault(t.assigned_role, []).append(t.id)
+
+        for ct in climax_tasks:
+            # Check if any prerequisite is from a different role
+            has_cross_role = False
+            for prereq in ct.prerequisites:
+                if prereq.type == "task":
+                    prereq_task = task_by_id.get(prereq.id)
+                    if prereq_task and prereq_task.assigned_role != ct.assigned_role:
+                        has_cross_role = True
+                        break
+                elif prereq.type == "outcome":
+                    for r, oids in role_outcomes.items():
+                        if r != ct.assigned_role and prereq.id in oids:
+                            has_cross_role = True
+                            break
+                if has_cross_role:
+                    break
+
+            if has_cross_role:
+                continue
+
+            # Inject a cross-role prereq
+            injected = False
+            for other_role in role_ids:
+                if other_role == ct.assigned_role:
+                    continue
+                # Prefer an outcome prereq
+                outcomes = role_outcomes.get(other_role, [])
+                if outcomes:
+                    oid = outcomes[0]
+                    ct.prerequisites.append(Prerequisite(type="outcome", id=oid,
+                                                          description=f"Intel from {other_role}"))
+                    logger.info(f"[narrative-ordering] Added cross-role outcome prereq '{oid}' to climax task {ct.id}")
+                    injected = True
+                    break
+                # Fallback: require a task from the other role
+                other_tasks = [tid for tid in role_completed_tasks.get(other_role, [])
+                               if tid != ct.id]
+                if other_tasks:
+                    ct.prerequisites.append(Prerequisite(type="task", id=other_tasks[0]))
+                    logger.info(f"[narrative-ordering] Added cross-role task prereq '{other_tasks[0]}' to climax task {ct.id}")
+                    injected = True
+                    break
+
+            # If this task was previously a starting task (now has prereqs), fix the role's chain
+            if injected and ct.id in [t.id for t in graph.tasks if not any(
+                    p for p in task_by_id.get(t.id, ct).prerequisites
+                    if p != ct.prerequisites[-1]  # ignore the one we just added
+            )]:
+                self._fix_starting_task_after_injection(graph, ct, role_ids)
+
+    def _fix_starting_task_after_injection(self, graph: ScenarioGraph, modified_task: Task, role_ids: List[str]) -> None:
+        """If adding prereqs to a task leaves its role with no starting tasks, fix it."""
+        role = modified_task.assigned_role
+        role_tasks = [t for t in graph.tasks if t.assigned_role == role]
+        has_starting = any(not t.prerequisites for t in role_tasks)
+        if has_starting:
+            return
+
+        # Find the task that chains directly from the modified task and promote it
+        role_code = ROLE_CODES.get(role, role[:2].upper())
+        role_tasks_sorted = sorted(role_tasks, key=lambda t: int(t.id[len(role_code):]) if t.id[len(role_code):].isdigit() else 0)
+
+        for rt in role_tasks_sorted:
+            if rt.id == modified_task.id:
+                continue
+            if rt.location != graph.objective_location_id:
+                rt.prerequisites = []
+                logger.info(f"[narrative-ordering] Promoted {rt.id} to starting task for {role}")
+                return
+
+        # If all tasks are at objective location, promote the first non-modified task
+        for rt in role_tasks_sorted:
+            if rt.id != modified_task.id:
+                rt.prerequisites = []
+                logger.info(f"[narrative-ordering] Promoted {rt.id} to starting task for {role} (fallback)")
+                return
+
+    def _prune_unused_npcs(self, graph: ScenarioGraph) -> None:
+        """Remove NPCs with zero task references."""
+        referenced_npc_ids = set()
+        for task in graph.tasks:
+            if task.npc_id:
+                referenced_npc_ids.add(task.npc_id)
+
+        before = len(graph.npcs)
+        pruned = [npc for npc in graph.npcs if npc.id not in referenced_npc_ids]
+        graph.npcs = [npc for npc in graph.npcs if npc.id in referenced_npc_ids]
+        after = len(graph.npcs)
+
+        if pruned:
+            logger.info(f"[npc-pruning] Removed {before - after} unused NPCs: {[n.name for n in pruned]}")
+
+    def _fix_diversion_outcomes(self, graph: ScenarioGraph) -> None:
+        """Ensure tasks with diversion/distraction descriptions target NPC actions, not info.
+
+        After enrichment, task descriptions may say 'create a diversion' but target
+        info outcomes. Swap to action outcomes from the same NPC when available.
+        """
+        diversion_keywords = {"diversion", "distract", "draw away", "scene", "commotion", "lure"}
+        npc_by_id = {npc.id: npc for npc in graph.npcs}
+
+        for task in graph.tasks:
+            if task.type != TaskType.NPC_LLM.value or not task.npc_id:
+                continue
+            desc_lower = task.description.lower()
+            if not any(kw in desc_lower for kw in diversion_keywords):
+                continue
+
+            npc = npc_by_id.get(task.npc_id)
+            if not npc:
+                continue
+
+            # Check if current target_outcomes are info IDs (not action IDs)
+            info_ids = {i.info_id for i in npc.information_known if i.info_id}
+            action_ids = {a.action_id for a in npc.actions_available}
+            current_targets = set(task.target_outcomes)
+
+            if current_targets & info_ids and action_ids:
+                new_targets = list(action_ids)[:1]
+                logger.info(
+                    f"[diversion-fix] Task {task.id} '{task.description[:40]}': "
+                    f"swapped info targets {list(current_targets & info_ids)} → action targets {new_targets}"
+                )
+                task.target_outcomes = new_targets
+
     def _ensure_minimum_cross_role_tasks(self, tasks: List[Task], role_ids: List[str], items: List = None) -> None:
         """Guarantee at least MIN_HANDOFF handoff and MIN_INFO_SHARE info_share tasks exist.
 
@@ -1380,6 +1665,9 @@ a real place with character. IDs must be snake_case, unique, and concise.
 
 Also write a single compelling objective sentence (what the crew is trying to accomplish).
 
+Identify the FINAL TARGET location (vault, safe room, server room — where the climax happens) and the
+physical object the crew is stealing or retrieving.
+
 Finally, for each NPC archetype below, assign the most contextually appropriate location ID from your list.
 Place people where they would realistically work: a security_guard at an entrance or checkpoint, a janitor
 in maintenance or back corridors, a curator near the exhibit or vault, a manager in an office, etc.
@@ -1389,6 +1677,8 @@ NPC archetypes to place: {npc_archetypes_str}
 Return ONLY this JSON:
 {{
   "objective": "One punchy sentence describing the heist goal",
+  "objective_location_id": "the snake_case location_id where the final target/climax happens",
+  "objective_item_hint": "Short name of the physical object being stolen (e.g. 'The Star of Lyra diamond')",
   "locations": [
     {{
       "id": "snake_case_id",

@@ -51,6 +51,7 @@ class BackendService {
     required String roomCode,
     required String playerId,
     List<String> targetOutcomes = const [],
+    String taskDescription = '',
   }) async {
     print('💬 BackendService: Starting conversation with $npcId as $coverId (outcomes: $targetOutcomes)');
     
@@ -66,6 +67,7 @@ class BackendService {
           'room_code': roomCode,
           'player_id': playerId,
           'target_outcomes': targetOutcomes,
+          'task_description': taskDescription,
         }),
       );
       

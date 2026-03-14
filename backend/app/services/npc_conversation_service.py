@@ -79,12 +79,14 @@ def rapport_label(rapport: float) -> str:
 
 class ConversationSession:
     def __init__(self, npc_id: str, player_id: str, cover_id: str,
-                 difficulty: str, target_outcomes: List[str] = None):
+                 difficulty: str, target_outcomes: List[str] = None,
+                 task_description: str = ""):
         self.npc_id = npc_id
         self.player_id = player_id
         self.cover_id = cover_id
         self.difficulty = difficulty
         self.target_outcomes: List[str] = target_outcomes or []
+        self.task_description: str = task_description
         self.conversation_history: List[Dict] = []
         self.current_responses: List[QuickResponseOption] = []
 
@@ -142,6 +144,7 @@ class NPCConversationService:
         difficulty: str,
         game_state: GameState,
         target_outcomes: List[str] = None,
+        task_description: str = "",
     ) -> Tuple[str, List[QuickResponseOption], int]:
         """Start a new conversation. Returns (greeting, quick_responses, rapport_int)."""
 
@@ -153,7 +156,8 @@ class NPCConversationService:
             )
 
         session = ConversationSession(npc.id, player_id, cover_id, difficulty,
-                                      target_outcomes=target_outcomes or [])
+                                      target_outcomes=target_outcomes or [],
+                                      task_description=task_description)
         self.sessions[(player_id, npc.id)] = session
 
         # Store cover in game state
@@ -293,17 +297,37 @@ Be natural and in character. Just the dialogue, no quotes or formatting."""
     # Quick response generation (rapport / steer / probe spectrum)
     # ------------------------------------------------------------------
 
+    # ------------------------------------------------------------------
+    # Task type classification for context-aware responses
+    # ------------------------------------------------------------------
+
+    _DIVERSION_KEYWORDS = {"diversion", "distract", "draw away", "scene", "commotion", "lure"}
+    _PERSUASION_KEYWORDS = {"convince", "persuade", "charm", "gain access", "grant", "unlock", "allow"}
+
+    def _classify_task(self, task_description: str) -> str:
+        """Classify the player's task for context-aware quick response templates."""
+        desc_lower = task_description.lower()
+        if any(kw in desc_lower for kw in self._DIVERSION_KEYWORDS):
+            return "diversion"
+        if any(kw in desc_lower for kw in self._PERSUASION_KEYWORDS):
+            return "persuasion"
+        return "extraction"
+
     def _generate_quick_responses(
         self, npc: NPCData, cover: Optional[NPCCoverOption],
         session: ConversationSession, difficulty: str
     ) -> List[QuickResponseOption]:
-        """Generate 3 quick responses along the rapport/steer/probe spectrum.
-        ~30% of the time, replaces the direct probe with a funny wildcard."""
+        """Generate quick responses with task-context-aware templates.
+
+        Template selection:
+        - extraction (default): rapport / steer / probe
+        - diversion: play it cool / plant the seed / go for it
+        - persuasion: build trust / make your case / apply pressure
+        """
 
         cfg = DIFFICULTY_CONFIG.get(difficulty, DIFFICULTY_CONFIG["medium"])
         include_wildcard = random.random() < 0.30
 
-        # Rapport deltas for the options
         rapport_build = round(random.uniform(*cfg["rapport_build_range"]), 1)
         steer_delta = round(random.uniform(-0.3, 0.3), 1)
         probe_cost = -round(random.uniform(*cfg["probe_cost_range"]), 1)
@@ -316,21 +340,25 @@ Be natural and in character. Just the dialogue, no quotes or formatting."""
             [f"{'Player' if m['role'] == 'player' else npc.name}: {m['text']}" for m in recent]
         )
         cover_desc = cover.description if cover else "Someone at the event"
-
         option_count = 4 if include_wildcard else 3
 
-        wildcard_section = ""
-        if include_wildcard:
-            wildcard_section = f"""
-4. WILDCARD (rapport_delta: {wildcard_cost}):
-   An absurd, funny, or socially disastrous thing the player could blurt out.
-   This should be GENUINELY FUNNY and fit the NPC/setting context — the kind of thing
-   that makes players laugh out loud. It will almost certainly offend the NPC or blow
-   the cover. Examples:
-   - To a security guard: "So, hypothetically, how would one rob this place?"
-   - To a curator: "Is that painting real? I've seen better on hotel walls."
-   - To a janitor: "You look like a guy who knows where the bodies are buried."
-"""
+        task_type = self._classify_task(session.task_description)
+
+        # Focus directive: prevent background knowledge contamination
+        focus_directive = ""
+        if remaining_outcomes:
+            focus_directive = (
+                "\nCRITICAL: The player's ONLY goal right now is the objective below. "
+                "Do NOT generate responses about other topics the NPC might know about. "
+                "ALL responses must relate to reaching the stated objective.\n"
+            )
+
+        if task_type == "diversion":
+            spectrum = self._diversion_template(rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard)
+        elif task_type == "persuasion":
+            spectrum = self._persuasion_template(rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard)
+        else:
+            spectrum = self._extraction_template(rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard)
 
         prompt = f"""Generate {option_count} response options for a player in a heist NPC conversation.
 
@@ -339,34 +367,16 @@ NPC: {npc.name}, {npc.role}
 Conversation so far:
 {context if context else "(conversation just started)"}
 
-PLAYER'S SECRET OBJECTIVE (the player needs to extract this from the NPC):
+PLAYER'S SECRET OBJECTIVE:
 {remaining_outcomes if remaining_outcomes else "No specific objective — just building rapport."}
+{focus_directive}
+Generate exactly {option_count} responses:
 
-Generate exactly {option_count} responses along this spectrum:
+{spectrum}
 
-1. RAPPORT BUILDER (rapport_delta: {rapport_build}):
-   Safe, natural conversation that fits the cover identity. Reacts to what the NPC just said,
-   shows genuine interest, or demonstrates expertise fitting the cover. Does NOT mention or
-   steer toward the objective. Builds trust and comfort.
-
-2. SUBTLE STEER (rapport_delta: {steer_delta}):
-   Uses the cover identity to naturally approach the objective topic WITHOUT directly asking.
-   This should feel like a clever, cover-appropriate comment or question that moves the
-   conversation toward the area of the objective. A skilled player picks this when they want
-   to test the waters. Example: if the objective is vault codes and the cover is security
-   consultant, something like "The digital access infrastructure here must be quite layered."
-
-3. DIRECT PROBE (rapport_delta: {probe_cost}):
-   Asks more directly about the objective. Gets closer to the answer but feels pushy or
-   suspicious. The NPC would notice this is a pointed question. Example: "What authentication
-   does the vault access system use?"
-{wildcard_section}
 Rules:
 - Keep each response SHORT: 5-15 words. Like real dialogue.
 - All must fit the conversational context (respond to what the NPC just said).
-- The RAPPORT BUILDER should NOT reference the objective at all.
-- The SUBTLE STEER should be clever and cover-appropriate.
-- The DIRECT PROBE should be noticeably more pointed but still something a person might say.
 {"- The WILDCARD should be genuinely hilarious and contextually specific to this NPC/setting." if include_wildcard else ""}
 
 Return ONLY a JSON array (no markdown):
@@ -394,6 +404,71 @@ Return ONLY a JSON array (no markdown):
         except Exception as e:
             logger.error(f"Error generating quick responses: {e}", exc_info=True)
             return self._fallback_quick_responses(rapport_build, steer_delta, probe_cost)
+
+    def _extraction_template(self, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard) -> str:
+        """Default info-extraction template: rapport / steer / probe."""
+        wildcard = ""
+        if include_wildcard:
+            wildcard = f"""
+4. WILDCARD (rapport_delta: {wildcard_cost}):
+   An absurd, funny, or socially disastrous thing the player could blurt out.
+   GENUINELY FUNNY and setting-specific. Examples:
+   - To a guard: "So, hypothetically, how would one rob this place?"
+   - To a curator: "Is that painting real? I've seen better on hotel walls."
+"""
+        return f"""1. RAPPORT BUILDER (rapport_delta: {rapport_build}):
+   Safe, natural conversation fitting the cover. Does NOT reference the objective.
+
+2. SUBTLE STEER (rapport_delta: {steer_delta}):
+   Cover-appropriate comment that naturally approaches the objective topic.
+
+3. DIRECT PROBE (rapport_delta: {probe_cost}):
+   Asks more directly about the objective. Feels pushy or suspicious.
+{wildcard}"""
+
+    def _diversion_template(self, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard) -> str:
+        """Diversion/distraction template: escalating from subtle to dramatic."""
+        wildcard = ""
+        if include_wildcard:
+            wildcard = f"""
+4. WILDCARD — NUCLEAR OPTION (rapport_delta: {wildcard_cost}):
+   The most absurd, outrageous distraction imaginable. Guaranteed chaos.
+   Think: fake a medical emergency, accuse the NPC of something wild, start singing.
+"""
+        return f"""1. PLAY IT COOL (rapport_delta: {rapport_build}):
+   Friendly small talk that puts the NPC at ease. Builds rapport naturally.
+   Sets up the moment — the calm before the storm.
+
+2. PLANT THE SEED (rapport_delta: {steer_delta}):
+   Casually mention something mildly alarming or unusual. Create doubt or curiosity.
+   Examples: "Did you hear that noise from the east wing?" or "Is that smoke?"
+
+3. GO FOR IT (rapport_delta: {probe_cost}):
+   The big dramatic move. Bold, funny, risky. Knock something over, fake an emergency,
+   cause a commotion. The kind of thing that makes the NPC forget what they were doing.
+{wildcard}"""
+
+    def _persuasion_template(self, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard) -> str:
+        """Persuasion/access template: trust-building to pressure."""
+        wildcard = ""
+        if include_wildcard:
+            wildcard = f"""
+4. WILDCARD (rapport_delta: {wildcard_cost}):
+   An absurd bribe, over-the-top flattery, or hilariously inappropriate persuasion attempt.
+   Examples: "What if I told you I'm actually the owner's nephew?" or offering imaginary VIP tickets.
+"""
+        return f"""1. BUILD TRUST (rapport_delta: {rapport_build}):
+   Demonstrate credibility and empathy. Show you understand the NPC's position.
+   Make them feel respected and heard.
+
+2. MAKE YOUR CASE (rapport_delta: {steer_delta}):
+   Present a plausible, cover-appropriate reason for what you need.
+   Logical, reasonable, with just enough urgency to be convincing.
+
+3. APPLY PRESSURE (rapport_delta: {probe_cost}):
+   Use urgency, authority, or emotional leverage. Push harder but risk pushback.
+   The NPC might comply but won't feel good about it.
+{wildcard}"""
 
     # ------------------------------------------------------------------
     # NPC response + outcome detection
@@ -428,7 +503,10 @@ Return ONLY a JSON array (no markdown):
 
         background_section = ""
         if background:
-            background_section = "=== Other things you know (share freely as flavor) ===\n"
+            if target_info or target_actions:
+                background_section = "=== Other things you know (you may briefly reference these but do NOT volunteer details or steer the conversation toward them) ===\n"
+            else:
+                background_section = "=== Other things you know (share freely as flavor) ===\n"
             background_section += "\n".join(background) + "\n"
 
         relationships = f"\nPeople you know: {npc.relationships}" if npc.relationships else ""

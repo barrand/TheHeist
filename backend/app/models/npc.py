@@ -57,6 +57,7 @@ class StartConversationRequest(BaseModel):
     room_code: str = Field(..., description="Game room code")
     player_id: str = Field(..., description="Player starting the conversation")
     target_outcomes: List[str] = Field(default_factory=list, description="Specific outcome IDs the player needs from this conversation")
+    task_description: str = Field("", description="Mission brief / task description for context-aware responses")
 
 
 class StartConversationResponse(BaseModel):

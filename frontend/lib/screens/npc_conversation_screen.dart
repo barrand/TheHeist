@@ -100,6 +100,7 @@ class _NPCConversationScreenState extends State<NPCConversationScreen> {
         roomCode: widget.roomCode!,
         playerId: widget.playerId!,
         targetOutcomes: widget.targetOutcomes,
+        taskDescription: widget.missionBrief,
       );
 
       if (!mounted) return;
