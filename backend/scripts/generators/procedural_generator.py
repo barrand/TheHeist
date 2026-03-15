@@ -153,11 +153,11 @@ class GeneratorConfig:
     tasks_per_role: Tuple[int, int] = (3, 6)
     hidden_item_ratio: float = 0.3
     task_type_distribution: Dict[str, float] = field(default_factory=lambda: {
-        "minigame": 0.30,
+        "minigame": 0.25,
         "npc_llm": 0.30,
-        "search": 0.20,
-        "handoff": 0.10,
-        "info_share": 0.10,
+        "search": 0.15,
+        "handoff": 0.15,
+        "info_share": 0.15,
     })
     timeline_minutes: int = 120
     seed: Optional[int] = None
@@ -331,12 +331,19 @@ class ProceduralGraphGenerator:
         # 6b. Assign acts based on task depth in prerequisite chains
         _assign_acts(graph.tasks)
 
+        # 6c. Guarantee every role has at least one NPC conversation
+        self._ensure_npc_task_per_role(graph)
+
         # 7. Enrich item/NPC/task names and full NPC profiles via LLM.
         #    This rewrites NPC info IDs (placeholder → real LLM names) and updates
         #    task target_outcomes to match.
         _enrich_graph_with_llm(graph, role_ids, progress_fn=progress_fn)
 
-        # 7b. Protect the objective item (must run AFTER enrichment so items have real names)
+        # 7b. Swap diversion task outcomes FIRST so subsequent steps reference
+        #     the correct post-swap outcome IDs (not the originals that get replaced).
+        self._fix_diversion_outcomes(graph)
+
+        # 7c. Protect the objective item (must run AFTER enrichment so items have real names)
         if graph.objective_item_hint:
             self._protect_objective_item(graph)
             _p(f"Objective item protection applied")
@@ -354,9 +361,6 @@ class ProceduralGraphGenerator:
 
         # 8c. Prune NPCs with zero task references (after cross-role conversions may orphan NPCs)
         self._prune_unused_npcs(graph)
-
-        # 8d. Swap diversion task outcomes: info → action where appropriate
-        self._fix_diversion_outcomes(graph)
 
         # 8e. Post-enrichment structural check — the cross-role wiring can
         #     introduce new edges. Try to fix before aborting.
@@ -1055,6 +1059,45 @@ class ProceduralGraphGenerator:
                         ))
                         existing_prereq_ids.add(key)
     
+    @staticmethod
+    def _match_objective_item(hint: str, items: List[Item], obj_loc: Optional[str]) -> Optional[Item]:
+        """Score each item against the objective hint and return the best match.
+
+        Strategies (highest score wins):
+          1. Exact substring match -> score 100
+          2. Word overlap ratio -> (shared / hint_words) * 80
+          3. Location bonus -> +10 if item is at the objective location
+        Minimum threshold: 40.
+        """
+        import re as _re
+        stopwords = {'the', 'a', 'an', 'of', 'in', 'at', 'for', 'and', 'to'}
+        hint_lower = hint.lower()
+        hint_words = set(_re.findall(r'\w{2,}', hint_lower)) - stopwords
+
+        best_item, best_score = None, 0.0
+        for item in items:
+            name_lower = item.name.lower()
+            name_words = set(_re.findall(r'\w{2,}', name_lower)) - stopwords
+
+            if hint_lower in name_lower or name_lower in hint_lower:
+                score = 100.0
+            elif hint_words and name_words:
+                overlap = len(hint_words & name_words)
+                score = (overlap / len(hint_words)) * 80.0
+            else:
+                score = 0.0
+
+            if obj_loc and item.location == obj_loc:
+                score += 10.0
+
+            if score > best_score:
+                best_score = score
+                best_item = item
+
+        if best_score >= 40.0:
+            return best_item
+        return None
+
     def _protect_objective_item(self, graph: ScenarioGraph) -> None:
         """Make the objective item hidden and gated behind Act 2+ tasks from multiple roles.
 
@@ -1065,18 +1108,12 @@ class ProceduralGraphGenerator:
         if not hint:
             return
 
-        # Fuzzy match: case-insensitive substring
-        hint_lower = hint.lower()
-        matched_item = None
-        for item in graph.items:
-            if hint_lower in item.name.lower() or item.name.lower() in hint_lower:
-                matched_item = item
-                break
+        matched_item = self._match_objective_item(hint, graph.items, obj_loc)
 
-        # Fallback: first non-hidden item at the objective location
+        # Fallback: first item at the objective location (hidden or not)
         if not matched_item and obj_loc:
             for item in graph.items:
-                if item.location == obj_loc and not item.hidden:
+                if item.location == obj_loc:
                     matched_item = item
                     break
 
@@ -1246,6 +1283,73 @@ class ProceduralGraphGenerator:
                 logger.info(f"[narrative-ordering] Promoted {rt.id} to starting task for {role} (fallback)")
                 return
 
+    def _ensure_npc_task_per_role(self, graph: ScenarioGraph) -> None:
+        """Guarantee every role has at least one npc_llm task.
+
+        Converts a mid-chain minigame task to npc_llm, preferring tasks whose
+        location already hosts an NPC to avoid breaking movement flow.
+        Runs BEFORE enrichment so the LLM gives the converted task a proper description.
+        """
+        if not graph.npcs:
+            return
+
+        npc_by_location: Dict[str, List[NPC]] = {}
+        for npc in graph.npcs:
+            npc_by_location.setdefault(npc.location, []).append(npc)
+
+        roles_in_graph = set(t.assigned_role for t in graph.tasks)
+
+        for role in roles_in_graph:
+            role_tasks = sorted(
+                [t for t in graph.tasks if t.assigned_role == role],
+                key=lambda t: t.act,
+            )
+            if any(t.type == TaskType.NPC_LLM for t in role_tasks):
+                continue
+
+            candidates = [
+                t for t in role_tasks
+                if t.type == TaskType.MINIGAME
+                and t != role_tasks[0]
+                and t != role_tasks[-1]
+            ]
+            if not candidates:
+                candidates = [
+                    t for t in role_tasks
+                    if t.type == TaskType.MINIGAME and t != role_tasks[0]
+                ]
+            if not candidates:
+                logger.warning(f"[npc-guarantee] No convertible task for {role}")
+                continue
+
+            same_loc = [c for c in candidates if c.location in npc_by_location]
+            chosen = same_loc[0] if same_loc else candidates[0]
+
+            if chosen.location in npc_by_location:
+                npc = self._pick_npc_for_role(role, npc_by_location[chosen.location])
+            else:
+                npc = self._pick_npc_for_role(role, graph.npcs)
+                chosen.location = npc.location
+
+            npc_outcomes = (
+                [i.info_id for i in npc.information_known if i.info_id]
+                + [a.action_id for a in npc.actions_available]
+            )
+            target = random.sample(npc_outcomes, min(1, len(npc_outcomes))) if npc_outcomes else []
+
+            chosen.type = TaskType.NPC_LLM
+            chosen.minigame_id = None
+            chosen.npc_id = npc.id
+            chosen.npc_name = npc.name
+            chosen.npc_personality = npc.personality
+            chosen.target_outcomes = target
+            chosen.description = f"Talk to {npc.name}"
+
+            logger.info(
+                f"[npc-guarantee] Converted {chosen.id} ({role}) from minigame to npc_llm "
+                f"with {npc.id} at {chosen.location}"
+            )
+
     def _prune_unused_npcs(self, graph: ScenarioGraph) -> None:
         """Remove NPCs with zero task references."""
         referenced_npc_ids = set()
@@ -1363,12 +1467,19 @@ class ProceduralGraphGenerator:
         }
 
         # Candidates: dependent tasks (have prerequisites), not escape tasks.
-        # Include npc_llm so we can always find candidates even in mastermind-heavy scenarios.
+        # Include npc_llm so we can always find candidates even in mastermind-heavy scenarios,
+        # but protect the last npc_llm task for any role (every role needs at least one).
+        npc_count_by_role: Dict[str, int] = {}
+        for t in tasks:
+            if t.type == TaskType.NPC_LLM.value:
+                npc_count_by_role[t.assigned_role] = npc_count_by_role.get(t.assigned_role, 0) + 1
+
         candidates = [
             t for t in tasks
             if t.prerequisites
             and t.type in (TaskType.MINIGAME.value, TaskType.SEARCH.value, TaskType.NPC_LLM.value)
             and not getattr(t, "_is_escape", False)
+            and not (t.type == TaskType.NPC_LLM.value and npc_count_by_role.get(t.assigned_role, 0) <= 1)
         ]
 
         # Shuffle to vary which tasks get converted across runs
@@ -1405,8 +1516,15 @@ class ProceduralGraphGenerator:
                 idx += 1
                 continue
 
+            if t.type == TaskType.NPC_LLM.value and npc_count_by_role.get(role, 0) <= 1:
+                idx += 1
+                continue
+
             chosen_item = random.choice(role_pool)
             items_in_handoffs.add(chosen_item)
+
+            if t.type == TaskType.NPC_LLM.value:
+                npc_count_by_role[role] = npc_count_by_role.get(role, 0) - 1
 
             t.type = TaskType.HANDOFF.value
             t.handoff_to_role = random.choice(other_roles)
@@ -1424,7 +1542,12 @@ class ProceduralGraphGenerator:
         while info_share_count < MIN_INFO_SHARE and idx < len(candidates):
             if available_outcomes:
                 t = candidates[idx]
+                if t.type == TaskType.NPC_LLM.value and npc_count_by_role.get(t.assigned_role, 0) <= 1:
+                    idx += 1
+                    continue
                 oid = random.choice(available_outcomes)
+                if t.type == TaskType.NPC_LLM.value:
+                    npc_count_by_role[t.assigned_role] = npc_count_by_role.get(t.assigned_role, 0) - 1
                 # For npc_llm → info_share: keep the prerequisite chain, clear NPC fields
                 t.type = TaskType.INFO_SHARE.value
                 t.info_description = f"Information about {oid}"
@@ -1842,10 +1965,17 @@ def _enrich_graph_with_llm(graph: ScenarioGraph, role_ids: List[str], progress_f
         {"id": loc.id, "name": loc.name, "category": loc.category, "description": loc.description}
         for loc in graph.locations
     ]
-    items_ctx = [
-        {"id": item.id, "location": location_names.get(item.location, item.location), "hidden": item.hidden}
-        for item in graph.items
-    ]
+    obj_loc = getattr(graph, 'objective_location_id', None)
+    obj_hint = getattr(graph, 'objective_item_hint', None)
+    tagged_objective = False
+    items_ctx = []
+    for item in graph.items:
+        entry = {"id": item.id, "location": location_names.get(item.location, item.location), "hidden": item.hidden}
+        if obj_hint and obj_loc and item.location == obj_loc and not tagged_objective:
+            entry["is_objective_target"] = True
+            entry["name_hint"] = obj_hint
+            tagged_objective = True
+        items_ctx.append(entry)
     tasks_ctx = [
         {"id": t.id, "type": t.type, "role": t.assigned_role, "location": location_names.get(t.location, t.location),
          "npc_id": t.npc_id, "is_escape": getattr(t, "_is_escape", False)}
@@ -1860,7 +1990,8 @@ ROLES: {roles_str}
 LOCATIONS (give each a vivid name specific to this scenario, a one-sentence atmospheric description, and a detailed visual prompt for image generation — 20-30 words describing the space, lighting, key objects, and mood):
 {json.dumps(locations_ctx, indent=2)}
 
-ITEMS (give each a name, short description, and a visual description for image generation):
+ITEMS (give each a name, short description, and a visual description for image generation).
+IMPORTANT: The item marked "is_objective_target" is the heist's prize. Name it to match or closely reference its "name_hint".
 {json.dumps(items_ctx, indent=2)}
 
 TASKS (give each a short action-oriented description, 8-15 words; escape tasks should read as extraction/getaway narrative):
