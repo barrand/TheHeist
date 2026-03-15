@@ -1,0 +1,430 @@
+{
+  "scenario_id": "museum_gala_vault",
+  "objective": "Infiltrate the opulent Chronos Gala and steal the legendary Amulet of Serapis from the museum vault before it vanishes into a private collection forever.",
+  "locations": [
+    {
+      "id": "gala_ballroom",
+      "name": "The Chronos Gala Ballroom",
+      "description": "A dazzling hall where the city's elite mingle under crystal chandeliers, flanked by priceless artifacts on temporary display.",
+      "category": "Interior",
+      "visual": "Elegant guests in formal attire under glittering crystal chandeliers, shimmering lights reflecting off polished marble floors. Priceless ancient artifacts in glass cases, champagne towers, an opulent bustling atmosphere."
+    },
+    {
+      "id": "curators_private_collection",
+      "name": "Curator's Private Archive",
+      "description": "Beyond the gala's facade, a hushed climate-controlled atrium houses delicate historical texts and restricted administrative files.",
+      "category": "Interior",
+      "visual": "Quiet dimly lit archive with ancient manuscripts and rolled maps under glass. Dust motes float in shafts of light from high windows. Antique desk cluttered with notes, leather-bound books on dark wood shelves."
+    },
+    {
+      "id": "security_operations_center",
+      "name": "Sub-Basement Security Command",
+      "description": "A stark low-ceilinged room filled with flickering monitors displaying every angle of the museum, guarded by biometric scanners and reinforced steel doors.",
+      "category": "Interior",
+      "visual": "Gritty low-lit sub-basement room, walls covered with flickering security monitors showing museum angles. Heavy steel door, biometric scanner, utilitarian metal desk with coffee mug, a tense confined atmosphere."
+    },
+    {
+      "id": "the_chronos_vault",
+      "name": "The Chronos Vault",
+      "description": "An impenetrable circular vault sealed with intricate clockwork mechanisms and pressure plates, designed to withstand any intrusion.",
+      "category": "Interior",
+      "visual": "Massive circular steel vault door with visible intricate clockwork gears and pressure plates. Dim focused spotlight on a velvet pedestal at center. Criss-crossing red laser beams fill the chamber."
+    }
+  ],
+  "items": [
+    {
+      "id": "item_1",
+      "name": "Security Patrol Roster",
+      "description": "A discreet printout detailing the patrol routes and shift changes of the gala's security staff.",
+      "location": "gala_ballroom",
+      "hidden": false,
+      "visual": "Folded paper roster with names and routes, tucked inside a waiter's jacket draped over a chair near the service entrance.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_2",
+      "name": "Curator's Keycard",
+      "description": "The curator's personal RFID access keycard, carelessly left on the bar during his opening speech.",
+      "location": "gala_ballroom",
+      "hidden": false,
+      "visual": "A sleek black RFID keycard with a museum logo, sitting on the polished bar top next to an untouched champagne flute.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_3",
+      "name": "Vault Override Schematics",
+      "description": "Classified blueprints detailing the Chronos Vault's clockwork mechanisms and pressure plate layout.",
+      "location": "security_operations_center",
+      "hidden": false,
+      "visual": "Rolled aged schematics with complex diagrams and warnings, in a drawer beneath the guard's workbench next to a half-eaten sandwich.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_4",
+      "name": "The Amulet of Serapis",
+      "description": "A legendary ancient Egyptian amulet depicting a serpent entwined around an ankh, shimmering with an otherworldly glow.",
+      "location": "the_chronos_vault",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {"type": "task", "id": "SC4"},
+        {"type": "task", "id": "CB5"}
+      ],
+      "visual": "An exquisitely crafted ancient Egyptian amulet depicting a serpent entwined around an ankh, glowing faintly with ethereal blue light, resting on a velvet pedestal under a spotlight.",
+      "quantity": 1,
+      "transferable": true
+    }
+  ],
+  "npcs": [
+    {
+      "id": "receptionist",
+      "name": "Elara Vance",
+      "role": "receptionist",
+      "personality": "Meticulously organized and prides herself on efficient service, but the sheer volume of high-profile guests is pushing her to her limits. Feeling the pressure, trying to maintain composure while internally panicking about every hiccup.",
+      "location": "gala_ballroom",
+      "information_known": [
+        {
+          "info_id": "guest_list_access",
+          "confidence": "HIGH",
+          "description": "She knows the guest list is digital and accessible via her tablet, including VIP designations.",
+          "secret_value": "Guest list accessed via 'GalaConnect' app on her tablet, password is 'Chronos2024!'. VIPs are marked with a gold star icon."
+        },
+        {
+          "info_id": "staff_break_schedule",
+          "confidence": "MEDIUM",
+          "description": "She has the general schedule for ballroom staff rotations.",
+          "secret_value": "Ballroom staff take 15-minute breaks on the hour, rotating to the staff lounge behind the kitchens. Next break is 10:00 PM."
+        },
+        {
+          "info_id": "curator_location_update",
+          "confidence": "LOW",
+          "description": "She vaguely recalls the curator mentioning where he'd be after the main presentation.",
+          "secret_value": "Overheard the curator saying he'd be in his private atrium 'reviewing the final display' around 9:30 PM."
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "create_diversion_at_entrance",
+          "confidence": "HIGH",
+          "description": "Can be convinced to create a minor fuss or 'technical difficulty' at the main entrance, drawing attention.",
+          "secret_value": "Will intentionally 'malfunction' her tablet, causing a 3-minute bottleneck at the main entrance, starting on your signal."
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "catering_staff",
+          "description": "I'm with the catering team, just confirming dietary restrictions for table 7.",
+          "npc_reaction": "Slightly annoyed but professional, points you to the correct station, expects you to move quickly."
+        },
+        {
+          "cover_id": "gala_photographer",
+          "description": "I'm the official gala photographer, just scouting for optimal angles.",
+          "npc_reaction": "More accommodating, might ask you to take a specific shot, less suspicious as photographers move freely."
+        },
+        {
+          "cover_id": "archival_consultant",
+          "description": "I'm an archival consultant here to review some preparatory documents for the morning.",
+          "npc_reaction": "Confused, states that shouldn't be happening during the gala, becomes immediately suspicious if you push further without credentials."
+        }
+      ],
+      "gender": "female",
+      "ethnicity": "Caucasian",
+      "age": 28,
+      "clothing": "Impeccable black evening gown with a subtle museum logo pin.",
+      "expression": "Polished, slightly strained smile.",
+      "attitude": "Professional but visibly overwhelmed by the gala's demands.",
+      "details": "Constantly smooths her hair, a nervous habit. Keeps glancing at her tablet.",
+      "relationships": "Has a distant, formal relationship with the security team. Unaware of the sub-basement guard.",
+      "story_context": "Primary gatekeeper for initial access and information within the main gala area. The Cat Burglar will approach her twice: first for intel, then to create a diversion."
+    },
+    {
+      "id": "security_guard",
+      "name": "Officer Ben Miller",
+      "role": "guard",
+      "personality": "A veteran security guard, largely bored by the uneventful routine of his sub-basement post. Good at his job but apathetic, prone to distraction late at night. Just counting the hours until shift ends.",
+      "location": "security_operations_center",
+      "information_known": [
+        {
+          "info_id": "vault_access_protocol",
+          "confidence": "HIGH",
+          "description": "He knows the multi-step protocol for vault access, including required keycards and biometric scans.",
+          "secret_value": "Vault requires two Level 4 keycards and a retinal scan from a designated Security Lead. One keycard is in a locked drawer here, the other is with the Head of Security."
+        },
+        {
+          "info_id": "camera_blind_spots",
+          "confidence": "MEDIUM",
+          "description": "He's aware of a few minor blind spots in the sub-basement camera coverage.",
+          "secret_value": "Camera 12 in Sector Gamma near the main power conduits has a 15-second blind spot every 8 minutes when the HVAC system cycles."
+        },
+        {
+          "info_id": "manager_keycard_level",
+          "confidence": "LOW",
+          "description": "He knows the manager's keycard only grants access to administrative and public areas.",
+          "secret_value": "The manager's keycard is Level 2; it won't open anything below basement level or high-security storage."
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "temporary_distraction",
+          "confidence": "HIGH",
+          "description": "Can be convinced to leave his post for a short, plausible reason.",
+          "secret_value": "Will respond to a 'gas leak alarm' in Sector Beta and be away from his console for 5 minutes."
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "maintenance_crew",
+          "description": "I'm part of the late-night maintenance crew, responding to a reported ventilation issue.",
+          "npc_reaction": "Slightly less suspicious, asks for work order number, might point you to the general area but still watches you."
+        },
+        {
+          "cover_id": "fire_inspector",
+          "description": "I'm a fire safety inspector, conducting an unannounced drill response check.",
+          "npc_reaction": "Reluctant but compliant, provides access, but will call a superior to verify."
+        },
+        {
+          "cover_id": "delivery_person",
+          "description": "I'm here to deliver urgent paperwork for the morning's setup.",
+          "npc_reaction": "Highly suspicious, demands ID and calls a superior immediately. Deliveries are not permitted here at this hour."
+        }
+      ],
+      "gender": "male",
+      "ethnicity": "African American",
+      "age": 52,
+      "clothing": "Standard museum security uniform, slightly rumpled, with a heavy-duty utility belt.",
+      "expression": "Bored, tired, occasionally flicking glances at the monitor.",
+      "attitude": "Jaded, focused on routine, easily distracted by anything outside the norm.",
+      "details": "Has a small faded tattoo of a bulldog on his forearm. Thermos of coffee on his desk.",
+      "relationships": "Purely professional, almost non-existent relationship with upstairs staff. Never interacted with the receptionist.",
+      "story_context": "Primary monitor of the sub-basement security feeds. The Safe Cracker must convince him to leave his post to access the vault schematics and security terminal."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "CB1",
+      "type": "search",
+      "description": "Search the gala for security intel and the curator's misplaced keycard.",
+      "assigned_role": "cat_burglar",
+      "location": "gala_ballroom",
+      "status": "locked",
+      "detail_description": "The Chronos Gala Ballroom is alive with the hum of high society. Somewhere among the champagne towers and artifact displays, there's a security patrol roster and—if the rumors are true—the curator's own keycard, carelessly left behind during his opening speech. Find them both before anyone notices.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Cat Burglar's got eyes on the security layout. And is that... the curator's keycard? Nice find.'",
+      "search_items": ["item_1", "item_2"]
+    },
+    {
+      "id": "CB2",
+      "type": "handoff",
+      "description": "Slip the curator's keycard to the Safe Cracker during the gala.",
+      "assigned_role": "cat_burglar",
+      "location": "gala_ballroom",
+      "prerequisites": [
+        {"type": "task", "id": "CB1"}
+      ],
+      "status": "locked",
+      "detail_description": "You spot your partner across the crowded ballroom. A brush of shoulders near the champagne table, a murmured word, and the curator's keycard changes hands. No one sees a thing.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Keycard transferred. Safe Cracker, you'll need that for the vault.'",
+      "handoff_item": "item_2",
+      "handoff_to_role": "safe_cracker"
+    },
+    {
+      "id": "CB3",
+      "type": "npc_llm",
+      "description": "Charm the receptionist into revealing the staff break schedule.",
+      "assigned_role": "cat_burglar",
+      "location": "gala_ballroom",
+      "prerequisites": [
+        {"type": "task", "id": "CB2"}
+      ],
+      "status": "locked",
+      "detail_description": "Elara Vance is managing the gala's front desk with barely contained stress. She knows when every guard takes their break, when the staff rotates, and where the curator will be later tonight. You need that schedule—charm it out of her without raising suspicion.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Cat Burglar has the staff schedules. Safe Cracker, you now know when the guard rotates.'",
+      "npc_id": "receptionist",
+      "npc_name": "Elara Vance",
+      "npc_personality": "Professional but overwhelmed, responsive to charm",
+      "target_outcomes": ["staff_break_schedule"]
+    },
+    {
+      "id": "CB4",
+      "type": "minigame",
+      "description": "Climb through the ventilation ducts to reach the restricted archive.",
+      "assigned_role": "cat_burglar",
+      "location": "curators_private_collection",
+      "prerequisites": [
+        {"type": "task", "id": "CB3"}
+      ],
+      "status": "locked",
+      "detail_description": "The curator's private archive is sealed from the main hall, but the ventilation system runs right above it. You squeeze into the duct opening behind a maintenance panel and begin your silent ascent—one wrong move and the rattling metal will echo through the entire wing.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Cat Burglar is in the archive. Silent as a shadow.'",
+      "minigame_id": "climbing_rhythm"
+    },
+    {
+      "id": "CB5",
+      "type": "minigame",
+      "description": "Navigate the vault's laser grid to reach the Amulet's display case.",
+      "assigned_role": "cat_burglar",
+      "location": "the_chronos_vault",
+      "prerequisites": [
+        {"type": "task", "id": "CB4"},
+        {"type": "task", "id": "SC4"}
+      ],
+      "status": "locked",
+      "detail_description": "The vault door stands open—the Safe Cracker's handiwork. But the interior is a web of criss-crossing laser beams protecting the central pedestal. One wrong move triggers a cascade lockdown. Time to put those acrobatic skills to the test.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Laser grid is down. The Amulet is exposed. Move now.'",
+      "minigame_id": "doodle_climb"
+    },
+    {
+      "id": "CB6",
+      "type": "npc_llm",
+      "description": "Convince Elara to create a diversion at the main entrance for your escape.",
+      "assigned_role": "cat_burglar",
+      "location": "gala_ballroom",
+      "prerequisites": [
+        {"type": "task", "id": "CB5"}
+      ],
+      "status": "locked",
+      "detail_description": "The Amulet is secured, but you still need to get out. Back at the ballroom, Elara Vance is your best bet for cover. Convince her to create a commotion at the main entrance—a 'technical difficulty' with the guest registration, a spilled tray, anything to draw every eye away from the exits.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Diversion active at the front entrance. All eyes forward. Go, go, go!'",
+      "npc_id": "receptionist",
+      "npc_name": "Elara Vance",
+      "npc_personality": "Stressed and suggestible, can be pushed into action",
+      "target_outcomes": ["create_diversion_at_entrance"]
+    },
+    {
+      "id": "SC1",
+      "type": "minigame",
+      "description": "Pick the lock on the curator's restricted archive door.",
+      "assigned_role": "safe_cracker",
+      "location": "curators_private_collection",
+      "status": "locked",
+      "detail_description": "While the gala rages upstairs, you slip away to the curator's private archive. The door is secured with a sophisticated pin tumbler lock—nothing you haven't handled before, but it demands focus. One misaligned pin and the anti-tamper mechanism engages.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Safe Cracker's in the archive. Clean entry, no alarms.'",
+      "minigame_id": "lockpick_timing"
+    },
+    {
+      "id": "SC2",
+      "type": "npc_llm",
+      "description": "Distract Officer Ben Miller so he leaves his security post.",
+      "assigned_role": "safe_cracker",
+      "location": "security_operations_center",
+      "prerequisites": [
+        {"type": "task", "id": "SC1"}
+      ],
+      "status": "locked",
+      "detail_description": "Officer Ben Miller sits in front of a wall of security monitors, bored but alert enough. You need him away from that console for at least five minutes. A fabricated emergency, a convincing story, anything to get this veteran guard out of his chair and down the corridor.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'The guard just left his post. You have a 5-minute window.'",
+      "npc_id": "security_guard",
+      "npc_name": "Officer Ben Miller",
+      "npc_personality": "Jaded veteran, bored but dutiful, susceptible to plausible emergencies",
+      "target_outcomes": ["temporary_distraction"]
+    },
+    {
+      "id": "SC3",
+      "type": "search",
+      "description": "Search the unguarded security room for vault schematics.",
+      "assigned_role": "safe_cracker",
+      "location": "security_operations_center",
+      "prerequisites": [
+        {"type": "task", "id": "SC2"}
+      ],
+      "status": "locked",
+      "detail_description": "With Officer Miller gone, the security command center is yours. Somewhere in these filing cabinets and desk drawers are the vault's override schematics—the blueprints that reveal every weakness in the Chronos Vault's clockwork defenses. Find them before the guard comes back.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Safe Cracker's got the vault blueprints. Now we know exactly what we're dealing with.'",
+      "search_items": ["item_3"]
+    },
+    {
+      "id": "SC4",
+      "type": "minigame",
+      "description": "Crack the Chronos Vault's clockwork lock mechanism.",
+      "assigned_role": "safe_cracker",
+      "location": "the_chronos_vault",
+      "prerequisites": [
+        {"type": "task", "id": "SC3"},
+        {"type": "task", "id": "CB3"},
+        {"type": "item", "id": "item_2"}
+      ],
+      "status": "locked",
+      "detail_description": "Armed with the vault schematics, the staff schedule from Cat Burglar's receptionist work, and the curator's keycard, you approach the Chronos Vault. The massive clockwork mechanism demands precise rotations—each dial must align perfectly or the entire system resets. This is what you were born for.",
+      "act": 2,
+      "completion_flavor": "A soft click echoes through the sub-basement. Earpiece: 'The vault door is open. Cat Burglar, you're clear for entry.'",
+      "minigame_id": "dial_rotation"
+    },
+    {
+      "id": "SC5",
+      "type": "info_share",
+      "description": "Relay the vault's internal alarm patterns to Cat Burglar.",
+      "assigned_role": "safe_cracker",
+      "location": "the_chronos_vault",
+      "prerequisites": [
+        {"type": "task", "id": "SC4"}
+      ],
+      "status": "locked",
+      "detail_description": "The vault door is open, but the interior defenses are still active. From the schematics and the security terminal data, you can see the laser grid's cycling pattern. Relay the timing and sequence to Cat Burglar—they'll need split-second precision to get through.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Safe Cracker's reading the alarm patterns. Cat Burglar, listen carefully—timing is everything.'",
+      "info_description": "Vault laser grid cycling patterns and safe windows for traversal"
+    },
+    {
+      "id": "SC6",
+      "type": "search",
+      "description": "Retrieve the Amulet of Serapis from its display case.",
+      "assigned_role": "safe_cracker",
+      "location": "the_chronos_vault",
+      "prerequisites": [
+        {"type": "task", "id": "SC5"},
+        {"type": "task", "id": "CB5"}
+      ],
+      "status": "locked",
+      "detail_description": "The laser grid is down. The velvet pedestal at the center of the vault holds the Amulet of Serapis, glowing faintly under the spotlight. This is the moment. Carefully lift it from the pressure-sensitive mount—too fast and the backup alarm triggers.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'The Amulet is ours. History just changed hands. Begin extraction.'",
+      "search_items": ["item_4"]
+    }
+  ],
+  "timeline_minutes": 120,
+  "briefing": {
+    "overview": "Tonight, the Chronos Gala glitters with the city's elite, but your target isn't the champagne. The legendary Amulet of Serapis, soon to vanish into a private collection, rests deep within the museum's vault. This isn't just a heist—it's a race against time to reclaim history before it's lost forever.",
+    "role_briefings": {
+      "cat_burglar": "You are the shadow in the spotlight. Work the ballroom, charm the staff, and when the time comes, navigate the vault's deadliest defenses. Your agility and social finesse will open doors the Safe Cracker can't pick. You'll talk to Elara Vance twice—first for intel, then to cover your escape.",
+      "safe_cracker": "You are the key master. Every lock, every mechanism, every security system bows to your expertise. The Cat Burglar will feed you critical timing and hand you the curator's keycard. Use the schematics, crack the vault, and when the laser grid falls—claim the prize."
+    }
+  },
+  "narrative_beats": [
+    {
+      "trigger": "game_start",
+      "text": "The grand ballroom hums with the murmur of a thousand conversations, crystal chandeliers casting prismatic light over the city's elite. Your earpiece crackles to life: 'We're in. The Chronos Gala is in full swing. Stay sharp—the clock is ticking.'"
+    },
+    {
+      "trigger": "task_completed:CB3",
+      "text": "Earpiece: 'Cat Burglar has the staff rotation schedules. Safe Cracker, you now know exactly when the guard takes his break. Use that window.'"
+    },
+    {
+      "trigger": "task_completed:SC2",
+      "text": "Earpiece: 'The guard just walked away from his console. You have a 5-minute window before he's back. Make it count.'"
+    },
+    {
+      "trigger": "task_completed:SC4",
+      "text": "A deep mechanical click reverberates through the sub-basement, followed by the slow groan of ancient gears disengaging. Earpiece: 'The vault door is open. Cat Burglar, you're clear for entry.'"
+    },
+    {
+      "trigger": "task_completed:CB5",
+      "text": "Earpiece: 'Laser grid neutralized. The Amulet sits exposed on its pedestal. This is it—the moment we've been planning for.'"
+    },
+    {
+      "trigger": "all_tasks_complete",
+      "text": "The night air hits your face as you slip through the service exit into the city's labyrinth of alleys. Behind you, the gala continues, oblivious. The Amulet of Serapis, warm against your chest, pulses with centuries of secrets. Earpiece: 'Amulet secured. Mission accomplished. Get to the rendezvous—drinks are on me.'"
+    }
+  ],
+  "objective_location_id": "the_chronos_vault",
+  "objective_item_hint": "The Amulet of Serapis"
+}

@@ -8,9 +8,15 @@
       "scenario_id": "museum_gala_vault",
       "name": "Museum Gala Vault Heist",
       "theme": "museum_gala",
-      "objective": "Steal the jewels from the museum vault during a black-tie event.",
-      "summary": "Infiltrate a gala, secure access, crack the vault, and escape unnoticed.",
-      "roles_suggested": ["mastermind", "safe_cracker"]
+      "objective": "Steal the Amulet of Serapis from the museum vault during a black-tie event.",
+      "summary": "Infiltrate the Chronos Gala, charm the staff, crack the vault, and escape with the prize.",
+      "roles_suggested": ["cat_burglar", "safe_cracker"],
+      "curated": {
+        "2": {
+          "file": "curated_scenarios/museum_gala_vault_2p.json",
+          "roles": ["cat_burglar", "safe_cracker"]
+        }
+      }
     },
     {
       "scenario_id": "mansion_panic_room",

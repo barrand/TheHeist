@@ -94,7 +94,12 @@ class ExperienceLoader:
     
     def load_experience(self, scenario: str, selected_roles: List[str]) -> GameState:
         """
-        Load and parse an experience file
+        Load and parse an experience file.
+        
+        Priority order:
+        1. Curated scenario from shared_data/curated_scenarios/ (matched by scenario + player count)
+        2. Generated JSON from experiences/
+        3. Generated markdown from experiences/
         
         Args:
             scenario: Scenario ID (e.g., "museum_gala_vault")
@@ -103,8 +108,13 @@ class ExperienceLoader:
         Returns:
             Parsed GameState
         """
-        # Cache key includes scenario + exact sorted role list so different role
-        # combinations always get their own generated file.
+        # 1. Check for a curated scenario first
+        curated_path = self._find_curated_scenario(scenario, selected_roles)
+        if curated_path is not None:
+            logger.info(f"Loading curated scenario: {curated_path}")
+            return self._load_from_json(curated_path, scenario, selected_roles)
+
+        # 2. Fall back to generated files
         filename = scenario_cache_filename(scenario, selected_roles)
 
         from app.services.storage_service import storage
@@ -112,13 +122,11 @@ class ExperienceLoader:
         json_key = f"experiences/{filename}.json"
         md_key = f"experiences/{filename}.md"
 
-        # Try JSON first via storage service (local cache + GCS)
         json_local = storage.local_path(json_key)
         if json_local is not None:
             logger.info(f"Loading experience from JSON: {json_local}")
             return self._load_from_json(json_local, scenario, selected_roles)
 
-        # Try markdown via storage service
         md_local = storage.local_path(md_key)
         if md_local is not None:
             logger.info(f"Loading experience from markdown: {md_local}")
@@ -128,6 +136,26 @@ class ExperienceLoader:
 
         logger.error(f"Experience file not found: {filename}")
         raise FileNotFoundError(f"Experience file not found: {filename}.md")
+    
+    def _find_curated_scenario(self, scenario: str, selected_roles: List[str]) -> Optional[Path]:
+        """
+        Look for a curated scenario JSON in shared_data/curated_scenarios/.
+        Matches by scenario_id and player count (e.g., museum_gala_vault_2p.json).
+        Returns the Path if found, None otherwise.
+        """
+        player_count = len(selected_roles)
+        curated_file = f"{scenario}_{player_count}p.json"
+
+        candidates = [
+            Path("shared_data/curated_scenarios") / curated_file,
+            Path(__file__).resolve().parents[3] / "shared_data" / "curated_scenarios" / curated_file,
+        ]
+
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate
+
+        return None
     
     def _load_from_json(self, json_path: Path, scenario: str, selected_roles: List[str]) -> GameState:
         """
