@@ -75,6 +75,11 @@ SCENARIO_DESIGNS = {
     "dockside_container": {
         "name": "Dockside Container Heist",
         "description": "Shipping container yard at night, stacked cargo containers with numbers, crane in background, security lights, chain-link fencing, forklift parked nearby, industrial atmosphere, purple harbor lights reflecting on wet pavement, year 2020 contemporary setting",
+    },
+
+    "senso_ji_temple_heist": {
+        "name": "Senso-ji Temple Scroll Recovery",
+        "description": "A dreamy cinematic wide shot of Senso-ji Temple's Five-Story Pagoda and main hall at golden hour, vermillion red temple architecture with dark wood beams and elegant curved tile roofs rising above a sea of cherry blossom trees in full pink bloom, soft petals drifting through warm afternoon sunlight, mossy stone lanterns and neatly raked gravel paths in the foreground, a single quiet koi pond reflecting the blossoms, a few small distant silhouettes of visitors in traditional and modern spring attire for scale (no close-up faces, no crowds), hazy sun rays filtering through the blossoms, tranquil, beautiful, painterly, cinematic establishing shot, year 2020 contemporary setting. CRITICAL: absolutely NO text anywhere in the image — no kanji, no Japanese characters, no signs, no banners, no lanterns with writing, no captions, no labels, no letters of any kind, no numbers; any paper lanterns must be blank and unlit",
     }
 }
 

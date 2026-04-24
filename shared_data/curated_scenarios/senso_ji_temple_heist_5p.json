@@ -1,0 +1,1506 @@
+{
+  "scenario_id": "senso_ji_temple_heist",
+  "objective": "It's Golden Week afternoon at Senso-ji Temple. Intel says the sacred Golden Kannon Scroll is missing from its usual home in the Hidden Reliquary beneath the Hondo — but no one knows where the rival crew stashed it. Find it, recover it, and slip away through the cherry-blossom crowds before the thieves can smuggle it out.",
+  "role_display_names": {
+    "grifter": "Grifter - Emi",
+    "hacker": "Hacker - Marcia",
+    "pickpocket": "Pickpocket - Sam",
+    "safe_cracker": "Safe Cracker - Lucas",
+    "driver": "Driver - Bryce"
+  },
+  "locations": [
+    {
+      "id": "kaminarimon_gate",
+      "name": "Kaminarimon Thunder Gate",
+      "description": "The iconic red Thunder Gate, swarming with Golden Week tourists snapping photos under the enormous red lantern. Tour buses idle along Asakusa Avenue; a black delivery van waits inconspicuously at the curb.",
+      "category": "Exterior",
+      "visual": "A massive red Kaminarimon Gate on a bright spring afternoon, enormous red lantern hanging beneath it. Dense, joyful crowds of tourists in spring clothing, cherry blossom petals drifting through the air, soft warm sunlight. A black van parked discreetly at the edge of the plaza. Lighthearted, bustling, picturesque."
+    },
+    {
+      "id": "nakamise_street",
+      "name": "Nakamise Shopping Street",
+      "description": "A long, festive arcade of red-and-white souvenir stalls — senbei crackers sizzling, melonpan steaming, lantern shops, fan shops, manga posters fluttering in the breeze. Shoulder-to-shoulder with tourists, school groups, and kimono-clad visitors.",
+      "category": "Exterior",
+      "visual": "A vibrant covered shopping street running between Senso-ji's gates on a sunny Golden Week afternoon. Bustling crowds, colorful red banners and paper lanterns, wooden stalls selling senbei rice crackers and omiyage souvenirs, cherry blossom petals on the pavement. Lively, cheerful, photogenic."
+    },
+    {
+      "id": "manga_shop",
+      "name": "Manga & Collectibles Shop",
+      "description": "A cramped, wonderful little shop tucked off Nakamise, walls papered with One Piece, Dragon Ball, and Ghibli posters. Shelves creak under the weight of manga volumes, figurines, and a glass case of rare first-edition prints. A narrow staircase leads to a back room of 'special' items.",
+      "category": "Interior",
+      "visual": "A cozy, cluttered Japanese manga collectibles shop interior, walls covered in anime posters (One Piece especially prominent), shelves of manga volumes, figurines in glass cases, warm yellow lighting, a narrow wooden staircase to a back storage room. Nostalgic, colorful, inviting."
+    },
+    {
+      "id": "main_hall_plaza",
+      "name": "Hondo Main Hall Plaza & Event Pavilion",
+      "description": "The grand plaza in front of the Hondo main hall, where a temporary pavilion has been set up for a Golden Week cultural showcase — including a controversial afternoon K-pop guest performance drawing screaming fans and curious monks. Incense smoke mingles with pop music.",
+      "category": "Exterior",
+      "visual": "The grand stone plaza of Senso-ji's main hall on a sunny afternoon, the massive Hondo temple looming behind. A temporary event pavilion with a small stage, K-pop banners, excited fans holding light sticks, monks in saffron robes walking past, curling incense smoke, cherry blossom trees flanking the plaza. Surreal juxtaposition, vibrant, festive."
+    },
+    {
+      "id": "temple_archives",
+      "name": "Temple Records Room",
+      "description": "A quiet, tatami-floored side room of the temple administration building, lined with lacquered cabinets of handwritten ledgers and ancient scrolls. The elderly records keeper writes with a brush at a low desk, a fan gently stirring the paper.",
+      "category": "Interior",
+      "visual": "A traditional Japanese tatami room with warm afternoon sunlight filtering through shoji paper screens. Dark lacquered cabinets full of ancient scrolls and bound ledgers, a low writing desk with an ink stone and brushes, a small electric fan. Serene, scholarly, timeless."
+    },
+    {
+      "id": "temple_gardens",
+      "name": "Temple Gardens & Cherry Grove",
+      "description": "A hidden garden behind the Hondo, thick with blooming cherry trees and stone lanterns. Petals fall like snow onto moss-covered paths. A mischievous tanuki is rumored to live here, raiding the food offerings left by visitors.",
+      "category": "Exterior",
+      "visual": "A serene Japanese temple garden in full cherry blossom, pink and white petals carpeting mossy paths, stone lanterns, a koi pond reflecting the blossoms, dappled afternoon sunlight. Empty of tourists, almost magical. A sense of mischief in the air."
+    },
+    {
+      "id": "hidden_reliquary",
+      "name": "Hidden Reliquary Vault",
+      "description": "A windowless stone vault chamber deep beneath the Hondo, where Senso-ji's most sacred artifacts are kept behind a pre-war combination dial safe. Normally it's home to the Golden Kannon Scroll. Today, it is almost unbearably quiet — and, it turns out, empty.",
+      "category": "Interior",
+      "visual": "A dimly lit stone vault chamber beneath a temple, warm incandescent lighting, a large pre-war combination dial safe built into the wall, ornate wooden display pedestals mostly empty, a silk cloth on one pedestal lies crumpled where something was hastily removed. Quiet, reverent, and faintly wrong."
+    },
+    {
+      "id": "five_story_pagoda",
+      "name": "Five-Story Pagoda Base",
+      "description": "The crimson-and-gold five-story pagoda towers above the grounds. At its stone base, a narrow service hatch — usually sealed — has been pried open. This is where the thieves stashed the scroll after pulling it from the Reliquary, confident no one would look.",
+      "category": "Exterior",
+      "visual": "The base of Senso-ji's famous Five-Story Pagoda on a bright afternoon, crimson and gold architecture towering upward, cherry blossom petals drifting past. A small weathered service hatch at the stone base, recently disturbed, half-hidden behind shrubs. Tense, secretive, picturesque."
+    }
+  ],
+  "items": [
+    {
+      "id": "item_manga_shop_flyer",
+      "name": "Manga Shop Flyer",
+      "description": "A glossy handbill promoting rare first-edition One Piece prints at a tucked-away collectibles shop just off Nakamise.",
+      "location": "nakamise_street",
+      "hidden": false,
+      "visual": "A colorful paper flyer featuring One Piece character art and a hand-drawn map pointing to a small shop off Nakamise Street, slightly crumpled.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_one_piece_clue",
+      "name": "One Piece Clue Slip",
+      "description": "A slip of paper tucked inside a vintage One Piece manga volume, annotated in tiny kanji. Someone used the manga's famous treasure map as a cipher to mark a location in the temple — but only someone who can read Japanese will crack it.",
+      "location": "manga_shop",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "PP2"
+        }
+      ],
+      "visual": "A small folded slip of paper slid between the pages of a first-edition One Piece manga, covered in tiny handwritten kanji annotations and a miniature map doodle.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_lockpick_tools",
+      "name": "Collectibles Shop Lockpick Set",
+      "description": "A discreet lockpick kit Kenji keeps behind the counter for stuck display cases. Ideal for fine mechanical locks.",
+      "location": "manga_shop",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "PP2"
+        }
+      ],
+      "visual": "A slim leather roll containing a row of polished steel picks and tension wrenches, tucked inside a toolbox under the manga shop's back counter.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_backstage_pass",
+      "name": "K-Pop Event Backstage Pass",
+      "description": "A laminated VIP lanyard that grants access to the restricted event-staff network and backstage area of the K-pop showcase.",
+      "location": "main_hall_plaza",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "G3"
+        }
+      ],
+      "visual": "A glossy laminated lanyard printed with a K-pop group logo and the word 'STAFF/VIP' in bold pink and black, hanging on a clipboard backstage.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_sake_offering",
+      "name": "Small Bottle of Sake",
+      "description": "A tiny ceremonial bottle of sake, left as an offering in the temple gardens. Tanuki legend holds that no self-respecting tanuki can resist good sake.",
+      "location": "temple_gardens",
+      "hidden": false,
+      "visual": "A small ceramic one-cup sake bottle with a classic blue-and-white pattern, nestled among moss and fallen cherry blossom petals near a stone lantern.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_true_location_map",
+      "name": "Tanuki's Hidden Map",
+      "description": "A crude but uncannily accurate map, drawn in mud on a fallen cedar leaf by a small paw. It shows the service hatch at the base of the Five-Story Pagoda — exactly where the thieves stashed the Golden Kannon Scroll.",
+      "location": "temple_gardens",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "H4"
+        }
+      ],
+      "visual": "A large cedar leaf with a rough map drawn in dark mud — tiny tanuki paw prints in the margins, a little X marking the pagoda.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_thief_keycard",
+      "name": "Thief's Keycard",
+      "description": "A cheap magnetic keycard dropped by one of the rival crew, programmed to open the pagoda's service hatch.",
+      "location": "five_story_pagoda",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "D3"
+        }
+      ],
+      "visual": "A plain white magnetic keycard with a black stripe, tucked into the back pocket of a nervous-looking tourist who clearly doesn't belong.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_thieves_scooter_keys",
+      "name": "Thieves' Scooter Keys",
+      "description": "The ignition keys to the rival crew's getaway scooter, parked suspiciously close to the gate. With these in hand, they aren't going anywhere fast.",
+      "location": "kaminarimon_gate",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "D3"
+        }
+      ],
+      "visual": "A set of two small silver scooter keys on a cheap plastic keychain, hanging from the ignition of a battered moped parked behind a tour bus.",
+      "quantity": 1,
+      "transferable": true
+    },
+    {
+      "id": "item_golden_kannon_scroll",
+      "name": "The Golden Kannon Scroll",
+      "description": "An ancient, gilded scroll depicting the goddess Kannon, its calligraphy woven with real gold thread. It belongs to Senso-ji and must be returned — or at least kept out of the thieves' hands.",
+      "location": "five_story_pagoda",
+      "hidden": true,
+      "unlock_prerequisites": [
+        {
+          "type": "task",
+          "id": "H6"
+        },
+        {
+          "type": "task",
+          "id": "PP5"
+        }
+      ],
+      "visual": "An exquisite ancient Japanese scroll partially unrolled to reveal shimmering gold calligraphy on aged silk, lying on a cloth inside an open service hatch at the pagoda base.",
+      "quantity": 1,
+      "transferable": true
+    }
+  ],
+  "npcs": [
+    {
+      "id": "osho",
+      "name": "Osho Takahashi",
+      "role": "head_monk",
+      "personality": "Osho is the warm, soft-spoken head monk of Senso-ji. He's in his seventies, with twinkling eyes and a surprisingly dry sense of humor. He's genuinely welcoming to all visitors, especially foreign tourists trying their best with Japanese customs. He has a weakness for sincere spiritual seekers and tends to indulge curiosity about the temple. Under his calm exterior, he is deeply worried about the commotion caused by today's K-pop event.",
+      "location": "main_hall_plaza",
+      "information_known": [
+        {
+          "info_id": "event_schedule",
+          "confidence": "HIGH",
+          "description": "The exact schedule and backstage entry procedures for today's K-pop cultural showcase.",
+          "secret_value": "The K-pop group performs at 3:00 PM. Backstage entry opens at 2:30 PM, accessed through the east side of the event pavilion with a staff lanyard.",
+          "verification_keywords": [
+            "3:00",
+            "2:30",
+            "east",
+            "lanyard"
+          ],
+          "trigger_questions": [
+            "What time does the K-pop show start?",
+            "How do you get backstage?",
+            "When do they open doors?"
+          ]
+        },
+        {
+          "info_id": "temple_blessing",
+          "confidence": "HIGH",
+          "description": "A traditional blessing that marks visitors as guests of the temple, smoothing introductions with staff.",
+          "secret_value": "Osho offers a simple incense blessing that subtly identifies the recipient as 'vouched for' to other temple staff, granting tacit access to staff-adjacent areas.",
+          "verification_keywords": [
+            "blessing",
+            "vouched",
+            "incense",
+            "staff"
+          ],
+          "trigger_questions": [
+            "Could I receive a blessing?",
+            "Would the staff recognize me if you blessed me?"
+          ]
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "grant_temple_blessing",
+          "confidence": "HIGH",
+          "description": "Convince Osho to grant a temple blessing, giving you legitimacy with other temple staff.",
+          "secret_value": "Osho performs a brief incense blessing and mentions you by name to the event coordinator, effectively vouching for you backstage.",
+          "verification_keywords": [
+            "blessing",
+            "coordinator",
+            "name",
+            "incense"
+          ],
+          "trigger_questions": [
+            "Would you bless me before this important moment?",
+            "Could you introduce me to the staff?"
+          ]
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "devout_seeker",
+          "description": "You are a sincere visitor seeking a blessing before an important moment in your life.",
+          "npc_reaction": "Osho is warm and delighted. He shares freely, happy to help a genuine seeker.",
+          "suspicion_level": 0,
+          "strengths": [
+            "spiritual matters",
+            "asking for a blessing",
+            "showing reverence"
+          ],
+          "red_flags": [
+            "the K-pop event specifics",
+            "security",
+            "the Reliquary"
+          ]
+        },
+        {
+          "cover_id": "cultural_journalist",
+          "description": "You are a journalist writing a piece on how traditional temples balance cultural events and sacred traditions.",
+          "npc_reaction": "Osho is thoughtful and candid. He shares opinions freely about today's event, including access details.",
+          "suspicion_level": 1,
+          "strengths": [
+            "the K-pop event",
+            "temple traditions",
+            "event access"
+          ],
+          "red_flags": [
+            "vault or artifact questions",
+            "pushy follow-ups"
+          ]
+        },
+        {
+          "cover_id": "lost_family_member",
+          "description": "You are looking for a family member who was meant to meet you at the temple.",
+          "npc_reaction": "Osho is compassionate and helpful, personally walking you around and introducing you to staff.",
+          "suspicion_level": 2,
+          "strengths": [
+            "temple staff introductions",
+            "being walked around"
+          ],
+          "red_flags": [
+            "backstage specifics",
+            "the vault"
+          ]
+        }
+      ],
+      "gender": "male",
+      "ethnicity": "Japanese",
+      "age": 72,
+      "clothing": "Saffron and dark brown monk's robes, a simple wooden prayer bead necklace, worn leather sandals.",
+      "expression": "Serene with a hint of warm amusement, twinkling eyes.",
+      "attitude": "Welcoming, patient, quietly wise.",
+      "details": "Holds a slender wooden staff topped with a small brass ring that jingles softly when he walks.",
+      "relationships": "Osho has known Tanaka-san the records keeper for forty years and considers him a close friend. He is skeptical of Hana-chan the event coordinator, whom he views as energetic but disruptive. He has a soft spot for the mischievous Tanuki, whom he secretly feeds rice cakes.",
+      "story_context": "The Golden Kannon Scroll is kept in the inner reliquary of the main hall, but as of this morning it has been stolen — although Osho does not yet know this. He believes the scroll is safe and secure. He is NOT aware of the thieves. He is aware of the K-pop event and considers it culturally important even if he dislikes the noise."
+    },
+    {
+      "id": "hana_chan",
+      "name": "Hana Yoshida",
+      "role": "event_coordinator",
+      "personality": "Hana-chan is the sharp, stylish coordinator of today's K-pop cultural showcase. Early thirties, always on her phone, wearing a headset and clutching a clipboard. She is stressed, caffeinated, and takes her job very seriously, but she is also a huge K-pop superfan at heart and has a soft spot for anyone who seems like industry insider.",
+      "location": "main_hall_plaza",
+      "information_known": [
+        {
+          "info_id": "backstage_credentials_issuance",
+          "confidence": "HIGH",
+          "description": "How to legitimately obtain a backstage pass for the K-pop event.",
+          "secret_value": "Backstage passes are issued only to verified industry personnel or pre-approved special guests. Hana-chan has three extra lanyards in her clipboard for last-minute VIP arrivals.",
+          "verification_keywords": [
+            "lanyard",
+            "VIP",
+            "clipboard",
+            "pass"
+          ],
+          "trigger_questions": [
+            "How do I get backstage?",
+            "Is there a VIP pass for this show?"
+          ]
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "issue_backstage_pass",
+          "confidence": "HIGH",
+          "description": "Convince Hana-chan you are a K-pop artist or industry insider and receive a backstage pass.",
+          "secret_value": "If Hana-chan believes you are a real K-pop artist or a trusted insider, she will hand over one of her spare VIP lanyards and direct you to the backstage area.",
+          "verification_keywords": [
+            "lanyard",
+            "VIP",
+            "backstage",
+            "pass"
+          ],
+          "trigger_questions": [
+            "Can you put me on the list?",
+            "Could I get a backstage pass?"
+          ]
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "kpop_artist",
+          "description": "You are a rising K-pop artist visiting Tokyo and hoping to meet the headliner. Drop names, talk about Seoul, hum a trending chorus.",
+          "npc_reaction": "Hana-chan's eyes widen. She is star-struck and eager to please, likely to hand over a pass without verifying.",
+          "suspicion_level": 0,
+          "strengths": [
+            "K-pop scene",
+            "Seoul",
+            "backstage access",
+            "dropping names"
+          ],
+          "red_flags": [
+            "temple history",
+            "asking technical event questions like a journalist"
+          ]
+        },
+        {
+          "cover_id": "music_journalist",
+          "description": "You are a music journalist covering the cultural showcase for an international outlet.",
+          "npc_reaction": "Hana-chan is polite but guarded. She'd want to see credentials before granting backstage access.",
+          "suspicion_level": 2,
+          "strengths": [
+            "event coverage",
+            "the music scene"
+          ],
+          "red_flags": [
+            "showing no credentials",
+            "demanding backstage without a pass"
+          ]
+        },
+        {
+          "cover_id": "overexcited_fan",
+          "description": "You are just a very enthusiastic fan who REALLY wants to go backstage, and are willing to be embarrassingly adorable about it.",
+          "npc_reaction": "Hana-chan is amused but firm: she says no to fans and herds you toward the general audience area.",
+          "suspicion_level": 4,
+          "strengths": [
+            "pure fan energy"
+          ],
+          "red_flags": [
+            "anything beyond being a fan",
+            "asking for access"
+          ]
+        }
+      ],
+      "gender": "female",
+      "ethnicity": "Japanese",
+      "age": 32,
+      "clothing": "Sharp pink blazer over a white tee, black jeans, sleek sneakers, oversized sunglasses perched on her head.",
+      "expression": "Laser-focused, checking three things at once.",
+      "attitude": "Professional, fast-talking, secretly starstruck.",
+      "details": "A branded event lanyard, a pink clipboard, an always-ringing earpiece.",
+      "relationships": "Hana-chan is slightly intimidated by Osho and tries to stay out of his way. She considers Yoshi the street performer a local friend who sometimes performs warmup acts for her events.",
+      "story_context": "The K-pop showcase is legitimate and runs from 3:00 PM to 4:30 PM. Hana-chan has no idea about the scroll theft. She is the gatekeeper to the backstage area, which conveniently sits near the east service paths leading to the pagoda."
+    },
+    {
+      "id": "kenji",
+      "name": "Kenji Mori",
+      "role": "shop_owner",
+      "personality": "Kenji is the beloved owner of the tucked-away Manga & Collectibles Shop. Late forties, slightly rumpled, and the single biggest One Piece fan in Tokyo. He can (and will) talk for hours about the Straw Hat Pirates, the symbolism of the Poneglyphs, and which arc was underrated. He is distractible, warmhearted, and absolutely has a vulnerable spot: rare original One Piece memorabilia.",
+      "location": "manga_shop",
+      "information_known": [
+        {
+          "info_id": "rare_first_edition_location",
+          "confidence": "HIGH",
+          "description": "Where Kenji keeps his most prized first-edition One Piece memorabilia.",
+          "secret_value": "Kenji's pride and joy — a signed first-edition One Piece Volume 1 — is stored in a locked glass case in the back room upstairs. He only shows it to customers who have proven themselves true fans.",
+          "verification_keywords": [
+            "Volume 1",
+            "back room",
+            "upstairs",
+            "signed"
+          ],
+          "trigger_questions": [
+            "What's your rarest One Piece?",
+            "Do you have anything really special?"
+          ]
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "lure_to_back_room",
+          "confidence": "HIGH",
+          "description": "Convince Kenji to go upstairs to fetch the rare first-edition volume, leaving you alone with his personal things by the counter.",
+          "secret_value": "Kenji happily bounds upstairs to fetch the volume, leaving his wallet, keys, and a scribbled One Piece-themed note on the counter for a full 3-4 minutes.",
+          "verification_keywords": [
+            "upstairs",
+            "fetch",
+            "back room",
+            "Volume 1"
+          ],
+          "trigger_questions": [
+            "Could you go grab it to show me?",
+            "Would you bring down your first-edition?"
+          ]
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "true_fan_devotee",
+          "description": "You are a die-hard One Piece fan (name-drop characters, arcs, and your opinion on the ending). You would love to see his rarest items.",
+          "npc_reaction": "Kenji lights up like a lighthouse. He will absolutely go to the back to fetch his prized volume.",
+          "suspicion_level": 0,
+          "strengths": [
+            "One Piece arcs",
+            "rare memorabilia",
+            "manga trivia"
+          ],
+          "red_flags": [
+            "wanting to buy in bulk",
+            "rushing him",
+            "price haggling"
+          ]
+        },
+        {
+          "cover_id": "shy_foreign_kid",
+          "description": "You are a foreign kid on a family trip who has loved One Piece their whole life and saved up to buy something special.",
+          "npc_reaction": "Kenji's heart melts. He treats you like family and personally goes to fetch his best stuff to show off.",
+          "suspicion_level": 0,
+          "strengths": [
+            "innocent enthusiasm",
+            "family-trip stories",
+            "asking to see rare things"
+          ],
+          "red_flags": [
+            "adult business talk",
+            "speaking too slickly"
+          ]
+        },
+        {
+          "cover_id": "reseller",
+          "description": "You are a professional reseller looking to buy in bulk for resale abroad.",
+          "npc_reaction": "Kenji is visibly disappointed and guarded. He is unwilling to show any of his prized personal items.",
+          "suspicion_level": 5,
+          "strengths": [
+            "bulk buying conversation"
+          ],
+          "red_flags": [
+            "rare personal items",
+            "the back room",
+            "anything heartfelt"
+          ]
+        }
+      ],
+      "gender": "male",
+      "ethnicity": "Japanese",
+      "age": 47,
+      "clothing": "A faded One Piece T-shirt under an open button-down, glasses pushed up on his forehead, cargo shorts, sandals.",
+      "expression": "Cheerful and distractable, especially when One Piece is mentioned.",
+      "attitude": "Passionate, trusting, a little scattered.",
+      "details": "Straw Hat keychain on his belt, ink smudges on his fingers from pricing stickers.",
+      "relationships": "Kenji's shop is near Yoshi's street-performance spot; they share green tea every afternoon. He knows Osho distantly as 'the nice monk'.",
+      "story_context": "Kenji has no idea a heist is underway. He genuinely loves One Piece and trusts anyone who can speak fluently about it. His wallet on the counter contains a folded clue slip that he found tucked in a used manga — he has no idea it's significant."
+    },
+    {
+      "id": "yoshi",
+      "name": "Yoshi 'Yo-yo' Nakamura",
+      "role": "street_performer",
+      "personality": "Yoshi is a beloved Nakamise Street yo-yo performer in his late twenties — unofficially Japan's best freestyle yo-yoer under 30, depending on who you ask. He performs daily for tips, is endlessly cheerful, and knows every side alley, shortcut, and secret corner of Asakusa from years of walking home at odd hours. He's always looking for someone to talk yo-yo tricks with.",
+      "location": "nakamise_street",
+      "information_known": [
+        {
+          "info_id": "asakusa_shortcuts",
+          "confidence": "HIGH",
+          "description": "The fastest, least-trafficked side streets around Asakusa for getting a vehicle in and out.",
+          "secret_value": "Yoshi knows a narrow alley between Nakamise and Asakusa-dori that connects directly to the main road, completely bypassing the tourist crowd at Kaminarimon.",
+          "verification_keywords": [
+            "alley",
+            "Nakamise",
+            "Asakusa-dori",
+            "Kaminarimon"
+          ],
+          "trigger_questions": [
+            "Any shortcuts out of Asakusa?",
+            "Fastest way around the crowds?"
+          ]
+        },
+        {
+          "info_id": "yoyo_performance_partnership",
+          "confidence": "HIGH",
+          "description": "Yoshi is willing to perform a headline trick at a precise moment to draw a crowd.",
+          "secret_value": "Yoshi is happy to pull out his signature 'Dragon's Tail' spinning trick on command, guaranteeing every eye within 50 meters is on him for a solid 90 seconds.",
+          "verification_keywords": [
+            "Dragon's Tail",
+            "trick",
+            "90",
+            "crowd"
+          ],
+          "trigger_questions": [
+            "Could you draw a crowd on cue?",
+            "Can you do a big trick when I signal?"
+          ]
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "share_shortcut_map",
+          "confidence": "HIGH",
+          "description": "Convince Yoshi to share his secret shortcut routes with a driver.",
+          "secret_value": "Yoshi sketches a quick escape map on a napkin, showing two alleys that lead directly out of Asakusa district, avoiding traffic cameras.",
+          "verification_keywords": [
+            "alley",
+            "napkin",
+            "shortcut",
+            "cameras"
+          ],
+          "trigger_questions": [
+            "Would you draw me a route?",
+            "Can you sketch the shortcut?"
+          ]
+        },
+        {
+          "action_id": "coordinate_distraction_performance",
+          "confidence": "HIGH",
+          "description": "Enlist Yoshi to pull a crowd-stopping yo-yo trick at a specific moment.",
+          "secret_value": "Yoshi will perform his Dragon's Tail trick on cue, gathering 100+ tourists in under a minute.",
+          "verification_keywords": [
+            "Dragon's Tail",
+            "trick",
+            "cue",
+            "signal"
+          ],
+          "trigger_questions": [
+            "Could you perform on my signal?",
+            "Can you pull eyes at a specific moment?"
+          ]
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "fellow_yo_yo_enthusiast",
+          "description": "You are a fellow yo-yo fan (maybe a kid on vacation) who trains every day and would love to share tricks.",
+          "npc_reaction": "Yoshi is thrilled to meet a kindred spirit. He freely shares tricks, shortcuts, and agrees to any reasonable favor.",
+          "suspicion_level": 0,
+          "strengths": [
+            "yo-yo tricks",
+            "asking friendly favors",
+            "street culture"
+          ],
+          "red_flags": [
+            "being overly formal",
+            "rushing him"
+          ]
+        },
+        {
+          "cover_id": "local_delivery_driver",
+          "description": "You are a local delivery driver struggling with traffic and need a smarter route around Asakusa.",
+          "npc_reaction": "Yoshi empathizes and happily shares his walking-home shortcut routes.",
+          "suspicion_level": 1,
+          "strengths": [
+            "shortcuts",
+            "traffic",
+            "route questions"
+          ],
+          "red_flags": [
+            "questions unrelated to driving",
+            "asking about performances"
+          ]
+        },
+        {
+          "cover_id": "competition_recruiter",
+          "description": "You are a recruiter for an international yo-yo competition and want to sign Yoshi up.",
+          "npc_reaction": "Yoshi is flattered but suspicious; he'd want specific details before committing.",
+          "suspicion_level": 3,
+          "strengths": [
+            "yo-yo competitions",
+            "performance schedules"
+          ],
+          "red_flags": [
+            "vague details about the competition",
+            "no credentials"
+          ]
+        }
+      ],
+      "gender": "male",
+      "ethnicity": "Japanese",
+      "age": 28,
+      "clothing": "A bright yellow tracksuit jacket, black joggers, neon-green sneakers, a logo'd yo-yo clipped to his belt.",
+      "expression": "Beaming with energy, slightly sweaty from performing.",
+      "attitude": "Friendly, showy, deeply uncool-in-the-best-way.",
+      "details": "Spinning a yo-yo in one hand almost constantly; stickered water bottle at his feet.",
+      "relationships": "Yoshi knows Kenji the shop owner well (they share afternoon tea). He has performed warmup acts for Hana-chan's events.",
+      "story_context": "Yoshi has no awareness of the heist, but he is street-smart and alert. He is more interested in making friends and showing off tricks than in the K-pop event next door."
+    },
+    {
+      "id": "tanaka_san",
+      "name": "Tanaka-san",
+      "role": "records_keeper",
+      "personality": "Tanaka-san is the elderly keeper of Senso-ji's records. Eighty-one years old, with a crisp white beard and surprisingly sharp eyes. He is formal, slightly stern, and profoundly knowledgeable. Critically: he speaks almost no English and expects visitors to try Japanese, however poorly. He warms considerably to anyone who greets him politely in his own language, even if their grammar is rough. He has spent his life cataloging every corner of Senso-ji.",
+      "location": "temple_archives",
+      "information_known": [
+        {
+          "info_id": "scroll_resting_place",
+          "confidence": "HIGH",
+          "description": "Where Senso-ji's most sacred artifacts — including the Golden Kannon Scroll — are kept.",
+          "secret_value": "The Golden Kannon Scroll rests in the Hidden Reliquary, a small stone vault chamber beneath the Hondo, accessed by a discreet staircase behind the main altar. Only three people know the way.",
+          "verification_keywords": [
+            "Reliquary",
+            "staircase",
+            "altar",
+            "Hondo"
+          ],
+          "trigger_questions": [
+            "Where are the sacred artifacts kept?",
+            "Sumimasen, where is the scroll?"
+          ]
+        },
+        {
+          "info_id": "reliquary_vault_specs",
+          "confidence": "HIGH",
+          "description": "The mechanical specifications of the Reliquary's pre-war dial safe.",
+          "secret_value": "The Reliquary vault uses a classic pre-war three-rotation combination dial lock with a roughly 4-number sequence. A skilled safe-cracker with a stethoscope could open it in under ten minutes.",
+          "verification_keywords": [
+            "dial",
+            "combination",
+            "pre-war",
+            "rotation"
+          ],
+          "trigger_questions": [
+            "What kind of lock protects the artifact?",
+            "Could you tell me about the old vault?"
+          ]
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "share_records_politely",
+          "confidence": "HIGH",
+          "description": "Tanaka-san will share temple records with visitors who greet him in simple, respectful Japanese.",
+          "secret_value": "He opens the ledger and points out the staircase down to the Hidden Reliquary on an old blueprint, pouring tea for the visitor.",
+          "verification_keywords": [
+            "ledger",
+            "blueprint",
+            "Reliquary",
+            "staircase"
+          ],
+          "trigger_questions": [
+            "May I look at your records?",
+            "Could you show me the old blueprints?"
+          ]
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "respectful_researcher",
+          "description": "You are a polite foreign visitor trying your very best in Japanese to research temple history. You bow deeply and apologize for your rough grammar.",
+          "npc_reaction": "Tanaka-san is charmed. He is patient, speaks slowly, and shares readily. Grammar mistakes are forgiven in exchange for sincere effort.",
+          "suspicion_level": 0,
+          "strengths": [
+            "temple history",
+            "asking humbly in Japanese",
+            "records and ledgers"
+          ],
+          "red_flags": [
+            "rushing",
+            "English-only speech",
+            "impatience"
+          ]
+        },
+        {
+          "cover_id": "architecture_student",
+          "description": "You are a student fascinated by temple architecture and old mechanical locks.",
+          "npc_reaction": "Tanaka-san is eager to educate. He shares readily about locks, hatches, and service passages.",
+          "suspicion_level": 1,
+          "strengths": [
+            "old locks",
+            "hatches",
+            "service passages",
+            "mechanical details"
+          ],
+          "red_flags": [
+            "modern tech questions",
+            "impatient tone"
+          ]
+        },
+        {
+          "cover_id": "rude_english_only",
+          "description": "You speak only English, loudly, and seem annoyed that he doesn't.",
+          "npc_reaction": "Tanaka-san firmly but politely says he cannot help, and returns to his ledger.",
+          "suspicion_level": 5,
+          "strengths": [],
+          "red_flags": [
+            "any question at all"
+          ]
+        }
+      ],
+      "gender": "male",
+      "ethnicity": "Japanese",
+      "age": 81,
+      "clothing": "A neat gray yukata with a black sash, reading glasses on a cord around his neck, simple zori sandals.",
+      "expression": "Serious, scholarly, with a warm smile for those who try.",
+      "attitude": "Traditional, patient with sincere effort, stern with rudeness.",
+      "details": "Ink-stained fingers, a bamboo brush beside him, a small porcelain teacup perpetually within reach.",
+      "relationships": "Tanaka-san is close lifelong friends with Osho. He has never met Tanuki but has heard rumors of 'a clever raccoon dog who steals offerings' and finds it amusing.",
+      "story_context": "Tanaka-san is the living memory of Senso-ji. He knows where the Golden Kannon Scroll rests: the Hidden Reliquary beneath the Hondo, accessed by a staircase behind the main altar. He does NOT know the scroll has been stolen this morning. He does NOT know about the thieves, and he does NOT know about the Five-Story Pagoda's service hatch — that's outside his purview. He only speaks meaningful amounts in Japanese, though he understands more English than he lets on."
+    },
+    {
+      "id": "tanuki",
+      "name": "Tanuki",
+      "role": "tanuki (Japanese raccoon dog) garden spirit",
+      "personality": "A mischievous, folkloric tanuki who has lived in Senso-ji's gardens for no one remembers how long. He is playful, dramatic, fond of riddles, and entirely too well-informed. He speaks in a jaunty, trickster voice, referring to himself in the third person. He claims to be the true guardian of the gardens. He has been watching the rival thieves all morning with mounting indignation — they disturbed his nap. He has also been watching a certain family of visitors with enormous interest.",
+      "location": "temple_gardens",
+      "information_known": [
+        {
+          "info_id": "true_artifact_location",
+          "confidence": "HIGH",
+          "description": "Where the rival thieves MOVED the Golden Kannon Scroll after pulling it from the Hidden Reliquary this morning.",
+          "secret_value": "Tanuki watched them the whole time. Around 10 AM they came up from the Reliquary staircase with the scroll, crossed the main hall plaza casually, and pried open the old maintenance hatch at the base of the Five-Story Pagoda. They stuffed the scroll inside a cheap blue waterproof satchel and sealed the hatch back up. They plan to come back for it after tonight's event crowds disperse.",
+          "verification_keywords": [
+            "pagoda",
+            "hatch",
+            "blue",
+            "satchel"
+          ],
+          "trigger_questions": [
+            "Did you see the thieves?",
+            "Where did they put it?"
+          ]
+        },
+        {
+          "info_id": "family_observations",
+          "confidence": "HIGH",
+          "description": "Uncanny details about the family of visitors currently investigating the temple.",
+          "secret_value": "Tanuki has been watching all morning and has seen: the young one buying a One Piece manga, the other yo-yoing near Nakamise, the mother speaking polite (if rusty) Japanese, the tallest one pretending to be a K-pop star, and the tired driver parking the van. He references these things gleefully, and mentions that the tired one 'needs more sleep'.",
+          "verification_keywords": [
+            "One Piece",
+            "yo-yo",
+            "K-pop",
+            "driver"
+          ],
+          "trigger_questions": [
+            "What have you been watching today?",
+            "Tell me about my friends"
+          ]
+        }
+      ],
+      "actions_available": [
+        {
+          "action_id": "reveal_scroll_stash",
+          "confidence": "HIGH",
+          "description": "Tanuki draws a crude map, in mud on a cedar leaf, marking exactly where the thieves stashed the scroll.",
+          "secret_value": "Tanuki pats his round belly, accepts the sake, and with a paw dipped in mud sketches the pagoda service hatch on a fallen cedar leaf, leaving it under a stone lantern for collection.",
+          "verification_keywords": [
+            "pagoda",
+            "hatch",
+            "cedar",
+            "map"
+          ],
+          "trigger_questions": [
+            "Will you show me where it is?",
+            "Can you draw me a map?"
+          ]
+        }
+      ],
+      "cover_options": [
+        {
+          "cover_id": "food_offering",
+          "description": "You offer him sake, rice cakes, or other treats as a respectful gift.",
+          "npc_reaction": "Tanuki is delighted. He bows theatrically, drinks the sake in one go, and reveals the scroll's location with a wink.",
+          "suspicion_level": 0,
+          "strengths": [
+            "offering sake or treats",
+            "playful banter",
+            "bowing respect"
+          ],
+          "red_flags": [
+            "rudeness",
+            "empty-handed demands"
+          ]
+        },
+        {
+          "cover_id": "riddle_challenger",
+          "description": "You match his mischievous energy and challenge him to a riddle contest.",
+          "npc_reaction": "Tanuki is overjoyed. He trades riddles, loses on purpose, and rewards the effort by revealing the scroll's location.",
+          "suspicion_level": 0,
+          "strengths": [
+            "riddles",
+            "wit",
+            "mischief"
+          ],
+          "red_flags": [
+            "being too serious",
+            "refusing to play along"
+          ]
+        },
+        {
+          "cover_id": "respectful_visitor",
+          "description": "You show deep respect for the temple and the garden's guardian spirits.",
+          "npc_reaction": "Tanuki is touched. He drops the trickster act briefly, confesses his worry about the thieves, and reveals where they stashed the scroll.",
+          "suspicion_level": 1,
+          "strengths": [
+            "temple respect",
+            "gentle questions",
+            "apologizing for interrupting"
+          ],
+          "red_flags": [
+            "a commanding tone",
+            "treating him as an animal"
+          ]
+        },
+        {
+          "cover_id": "fellow_trickster",
+          "description": "You charm him as a kindred mischievous soul.",
+          "npc_reaction": "Tanuki laughs, declares you 'almost as clever as me', and tells you everything he knows.",
+          "suspicion_level": 0,
+          "strengths": [
+            "mischief",
+            "charm",
+            "quick wit"
+          ],
+          "red_flags": [
+            "breaking character",
+            "turning serious"
+          ]
+        },
+        {
+          "cover_id": "demanding_tourist",
+          "description": "You demand information from a raccoon as though he is an employee of the temple.",
+          "npc_reaction": "Tanuki is deeply offended. He huffs, vanishes behind a bush, and refuses to help for the rest of the afternoon.",
+          "suspicion_level": 5,
+          "strengths": [],
+          "red_flags": [
+            "any demand",
+            "every tone"
+          ]
+        }
+      ],
+      "gender": "animal",
+      "ethnicity": "",
+      "age": 300,
+      "clothing": "no clothing — just natural soft fur; a tiny woven straw hat rests on the moss beside him and a small ceramic sake gourd sits at his paws",
+      "expression": "curious, bright-eyed, softly smiling",
+      "attitude": "cute, friendly, and playfully mischievous — a charming real animal, NOT a monster, NOT a yokai, NOT anthropomorphic, NOT scary",
+      "details": "a realistic small Japanese raccoon dog (Nyctereutes procyonoides viverrinus) with natural warm brown and cream fur, a dark raccoon-like mask across the eyes, fluffy round body, short legs, bushy tail, sitting on a moss-covered stone lantern among drifting cherry blossom petals, realistic wildlife proportions, quadruped standing on four paws, looks like a cute real animal from a nature photograph with just a touch of folkloric charm — absolutely NOT a humanoid ogre, NOT a demon, NOT a monster",
+      "relationships": "Tanuki considers himself an old friend of Osho, who secretly leaves rice cakes out for him. He has never spoken to Tanaka-san but knows of him through temple gossip.",
+      "story_context": "Tanuki is a folkloric spirit who can speak. He has been at Senso-ji for centuries and genuinely cares for the temple. This morning around 10 AM he watched three rival thieves come UP from the Reliquary staircase carrying the Golden Kannon Scroll in a cheap blue waterproof satchel — they MOVED it from its usual resting place. They crossed the plaza casually and stashed it inside the old service hatch at the base of the Five-Story Pagoda, planning to return for it after the K-pop event crowds disperse. Tanuki is the ONLY witness to the move. He has also been watching the family of heroes all day with enormous affection, and references specific things he has seen them do. He will absolutely share the scroll's true location with anyone who shows him kindness, respect, humor, or sake — but will refuse anyone who is rude."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "G1",
+      "type": "minigame",
+      "description": "Assemble your K-pop idol disguise amid the crowded stalls.",
+      "assigned_role": "grifter",
+      "location": "nakamise_street",
+      "status": "locked",
+      "detail_description": "Nakamise Street is packed with Golden Week tourists, but buried among the souvenir stalls are enough sunglasses, scarves, and flashy accessories to cobble together a convincing K-pop idol look. Focus on the right micro-expressions in the mirror — a true idol sells the energy, not just the outfit.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Grifter's in character. Nobody's going to question that face.'",
+      "minigame_id": "emotion_matching"
+    },
+    {
+      "id": "G2",
+      "type": "npc_llm",
+      "description": "Pay respects to Osho and earn an informal blessing.",
+      "assigned_role": "grifter",
+      "location": "main_hall_plaza",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "G1"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "The head monk Osho Takahashi stands in the Hondo plaza, watching the K-pop crowd with patient bemusement. A proper visitor stops to pay respects — and a clever one turns that into an advantage. Convince Osho to give you an informal blessing that temple staff will recognize.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Grifter's just been blessed by the head monk. Event staff respond to his name now.'",
+      "npc_id": "osho",
+      "npc_name": "Osho Takahashi",
+      "npc_personality": "Warm, soft-spoken head monk with dry humor",
+      "target_outcomes": [
+        "grant_temple_blessing"
+      ],
+      "conversation_type": "persuasion"
+    },
+    {
+      "id": "G3",
+      "type": "npc_llm",
+      "description": "Charm the K-pop event coordinator into handing over a backstage pass.",
+      "assigned_role": "grifter",
+      "location": "main_hall_plaza",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "G2"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Hana-chan, the stressed-but-starstruck event coordinator, is running the K-pop cultural showcase. Sell her on being a rising K-pop artist just in town and she'll happily hand over one of her spare VIP lanyards. Drop names, hum a chorus, talk about Seoul. Make her day.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Grifter just convinced Hana-chan he's the next BTS. She's beaming. Pass incoming.'",
+      "npc_id": "hana_chan",
+      "npc_name": "Hana Yoshida",
+      "npc_personality": "Stressed, fast-talking, secretly starstruck K-pop superfan",
+      "target_outcomes": [
+        "issue_backstage_pass"
+      ],
+      "conversation_type": "persuasion"
+    },
+    {
+      "id": "G4",
+      "type": "search",
+      "description": "Slip backstage and retrieve the VIP lanyard from Hana-chan's clipboard.",
+      "assigned_role": "grifter",
+      "location": "main_hall_plaza",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "G3"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Hana-chan wrote your 'stage name' on a lanyard and tucked it under her clipboard on the side table. The pavilion is loud and hectic — walk confidently backstage, spot the lanyard, and pocket it without anyone asking twice.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Grifter's got the pass. We've got backstage access. Nice.'",
+      "search_items": [
+        "item_backstage_pass"
+      ]
+    },
+    {
+      "id": "G5",
+      "type": "handoff",
+      "description": "Deliver the backstage pass to the hacker — she needs it to tap the event network.",
+      "assigned_role": "grifter",
+      "location": "temple_archives",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "G4"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "The VIP lanyard doesn't just grant physical access — it carries an embedded RFID that authenticates to the event's private network. Get it to the hacker so she can piggyback on their WiFi and pull security logs.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Pass handed off. Hacker, you should be in their network in thirty seconds.'",
+      "handoff_item": "item_backstage_pass",
+      "handoff_to_role": "hacker"
+    },
+    {
+      "id": "H1",
+      "type": "minigame",
+      "description": "Tap into the temple's aging WiFi network from the Records Room.",
+      "assigned_role": "hacker",
+      "location": "temple_archives",
+      "status": "locked",
+      "detail_description": "The Records Room's ancient router is locked down — but it's still the easiest foothold. Connect the right wires under the desk and get onto the temple's administrative network before Tanaka-san notices the fan stopped humming.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Hacker's on the temple network. Scanning for unusual traffic now.'",
+      "minigame_id": "wire_connecting"
+    },
+    {
+      "id": "H2",
+      "type": "npc_llm",
+      "description": "Chat with Tanaka-san in polite Japanese about temple history.",
+      "assigned_role": "hacker",
+      "location": "temple_archives",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "H1"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Tanaka-san is the elderly records keeper. He speaks almost no English but warms to anyone who greets him in polite — even rusty — Japanese. A few bows, 'sumimasen' here and there, and he'll happily open his ledgers and tell you where the temple's most sacred treasures are kept — the Hidden Reliquary beneath the Hondo, and how its old vault is built.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Hacker's bonding with the records keeper in Japanese. He's sharing real intel.'",
+      "npc_id": "tanaka_san",
+      "npc_name": "Tanaka-san",
+      "npc_personality": "Formal, scholarly, warm to those who try Japanese politely",
+      "target_outcomes": [
+        "share_records_politely"
+      ],
+      "conversation_type": "extraction"
+    },
+    {
+      "id": "H3",
+      "type": "search",
+      "description": "Slip into the temple gardens and find a left-behind sake offering.",
+      "assigned_role": "hacker",
+      "location": "temple_gardens",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "H2"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Local legend says a mischievous tanuki lives in the garden and can't resist a good sake offering. Stroll the mossy paths, look near the stone lanterns, and retrieve a small bottle someone left behind. You'll need it as a peace offering.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Hacker's got a sake bottle. Tanuki bait acquired.'",
+      "search_items": [
+        "item_sake_offering"
+      ]
+    },
+    {
+      "id": "H4",
+      "type": "npc_llm",
+      "description": "The vault was empty. Find the Tanuki, offer him sake, and ask him what he saw.",
+      "assigned_role": "hacker",
+      "location": "temple_gardens",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "H3"
+        },
+        {
+          "type": "task",
+          "id": "G5"
+        },
+        {
+          "type": "task",
+          "id": "PP4"
+        },
+        {
+          "type": "task",
+          "id": "SC4b"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "The Reliquary vault is empty. The thieves moved the scroll — but to where? The cherry grove is quiet except for the occasional petal drifting down, and a portly grinning raccoon dog perched on a stone lantern, sipping something suspicious from a tiny gourd. He knows. You can see it in his too-clever eyes. Match his mischievous energy, offer him the sake, and he'll tell you EVERYTHING — including exactly where the thieves moved the Golden Kannon Scroll.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Hacker is literally in conversation with a tanuki. A TALKING raccoon. And he knows where the thieves moved it.'",
+      "npc_id": "tanuki",
+      "npc_name": "Tanuki",
+      "npc_personality": "Mischievous folkloric trickster, fond of riddles, surprisingly well-informed",
+      "target_outcomes": [
+        "reveal_scroll_stash"
+      ],
+      "conversation_type": "extraction"
+    },
+    {
+      "id": "H5",
+      "type": "search",
+      "description": "Pick up the muddy cedar leaf Tanuki left under the stone lantern — it's a map.",
+      "assigned_role": "hacker",
+      "location": "temple_gardens",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "H4"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Tanuki vanished into the bushes giggling, but he left something behind: a cedar leaf scrawled in mud, tucked carefully under a stone lantern. On it, a crude map — and a tiny tanuki paw-print signature. It marks the service hatch at the base of the Five-Story Pagoda.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Hacker's got the tanuki's map. The scroll is at the Five-Story Pagoda. Everyone — converge.'",
+      "search_items": [
+        "item_true_location_map"
+      ]
+    },
+    {
+      "id": "H6",
+      "type": "handoff",
+      "description": "Deliver the tanuki's map to the safe cracker at the pagoda.",
+      "assigned_role": "hacker",
+      "location": "five_story_pagoda",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "H5"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Get the cedar-leaf map into the safe cracker's hands at the pagoda base. He'll match the map to the real hatch and figure out the fastest way in without damaging the scroll.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Map delivered. Safe Cracker, that X is where the scroll is.'",
+      "handoff_item": "item_true_location_map",
+      "handoff_to_role": "safe_cracker"
+    },
+    {
+      "id": "PP1",
+      "type": "search",
+      "description": "Browse Nakamise Street for anything pointing to the rival crew.",
+      "assigned_role": "pickpocket",
+      "location": "nakamise_street",
+      "status": "locked",
+      "detail_description": "Golden Week crowds jostle past senbei stalls and souvenir shops. Look for something out of place — a flyer dropped by the thieves, maybe, or an oddly specific advert. Anything that gives you a next step.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Pickpocket found a manga shop flyer. That's our next stop.'",
+      "search_items": [
+        "item_manga_shop_flyer"
+      ]
+    },
+    {
+      "id": "PP2",
+      "type": "npc_llm",
+      "description": "Convince Kenji the manga shop owner to go fetch his rarest One Piece volume.",
+      "assigned_role": "pickpocket",
+      "location": "manga_shop",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "PP1"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Kenji Mori runs the best little manga shop in Asakusa and he is the biggest One Piece fan you'll ever meet. Prove to him you're a real fan and he'll absolutely disappear upstairs to fetch his signed first-edition Volume 1 — leaving his wallet, keys, and a certain folded slip of paper right there on the counter.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Pickpocket's got Kenji hooked. He's heading upstairs for the rare volume. Window open.'",
+      "npc_id": "kenji",
+      "npc_name": "Kenji Mori",
+      "npc_personality": "Cheerful, trusting, huge One Piece superfan",
+      "target_outcomes": [
+        "lure_to_back_room"
+      ],
+      "conversation_type": "diversion"
+    },
+    {
+      "id": "PP3",
+      "type": "search",
+      "description": "While Kenji is upstairs, pocket the folded clue slip from his wallet.",
+      "assigned_role": "pickpocket",
+      "location": "manga_shop",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "PP2"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Kenji's wallet sits open on the counter. Tucked between bills is a folded slip of paper — densely annotated kanji and what looks like a miniature One Piece-style treasure map. Kenji has no idea it's there. Lift it clean. Leave everything else untouched. Be gone before his footsteps come back down.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Pickpocket lifted the clue slip. Clean grab. Kenji has no idea.'",
+      "search_items": [
+        "item_one_piece_clue"
+      ]
+    },
+    {
+      "id": "PP4",
+      "type": "handoff",
+      "description": "Rendezvous in the temple gardens and hand the clue slip to the hacker.",
+      "assigned_role": "pickpocket",
+      "location": "temple_gardens",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "PP3"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "The clue slip is in kanji — you need someone who reads Japanese to decode it. Meet the hacker in the gardens and hand it off. Bonus: she'll appreciate the One Piece style.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Clue handed off to the hacker. Decoding commencing.'",
+      "handoff_item": "item_one_piece_clue",
+      "handoff_to_role": "hacker"
+    },
+    {
+      "id": "PP5",
+      "type": "minigame",
+      "description": "At the pagoda, pickpocket the nervous-looking tourist for his keycard.",
+      "assigned_role": "pickpocket",
+      "location": "five_story_pagoda",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "PP4"
+        },
+        {
+          "type": "task",
+          "id": "D3"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "One of the rival crew is loitering too casually at the pagoda base, a cheap keycard bulging in his back pocket. Time your movement with the crowd flow and lift it smoothly — the scroll's hatch is behind a card reader, and you need that card.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Keycard acquired. Pagoda hatch is now in play.'",
+      "minigame_id": "pocket_grab"
+    },
+    {
+      "id": "SC1",
+      "type": "minigame",
+      "description": "Practice your touch on the sticky old donation-box lock in the plaza.",
+      "assigned_role": "safe_cracker",
+      "location": "main_hall_plaza",
+      "status": "locked",
+      "detail_description": "The plaza's big donation box has a cranky old lock that the priests complain about. Pick it open as a warmup — nobody will mind, and you need the muscle memory for what's coming.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Safe Cracker warmed up. That vintage lock didn't stand a chance.'",
+      "minigame_id": "lockpick_timing"
+    },
+    {
+      "id": "SC2",
+      "type": "npc_llm",
+      "description": "Bond with Yoshi the yo-yo performer — he owes you a favor if you can trade tricks.",
+      "assigned_role": "safe_cracker",
+      "location": "nakamise_street",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "SC1"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Yoshi 'Yo-yo' Nakamura is the star street performer of Nakamise. Show him a trick — it doesn't have to be perfect, just enthusiastic — and he'll instantly consider you a friend. Ask him to stand by for a crowd-stopping distraction when you call for it.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Safe Cracker and Yoshi are trading yo-yo tricks. Distraction partnership locked in.'",
+      "npc_id": "yoshi",
+      "npc_name": "Yoshi 'Yo-yo' Nakamura",
+      "npc_personality": "Cheerful, showy, world-class yo-yo performer",
+      "target_outcomes": [
+        "coordinate_distraction_performance"
+      ],
+      "conversation_type": "persuasion"
+    },
+    {
+      "id": "SC3",
+      "type": "search",
+      "description": "While Kenji is upstairs, quietly grab his spare lockpick set.",
+      "assigned_role": "safe_cracker",
+      "location": "manga_shop",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "SC2"
+        },
+        {
+          "type": "task",
+          "id": "PP2"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Kenji keeps a discreet lockpick kit behind the counter for stuck display cases. With him upstairs fetching manga, slip behind the counter and pocket the leather roll. Borrowed, not stolen — you'll return it after.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Safe Cracker's got proper tools now. On to the big stuff.'",
+      "search_items": [
+        "item_lockpick_tools"
+      ]
+    },
+    {
+      "id": "SC4",
+      "type": "npc_llm",
+      "description": "Ask Tanaka-san about the Hidden Reliquary and its vault.",
+      "assigned_role": "safe_cracker",
+      "location": "temple_archives",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "SC3"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Tanaka-san knows every safe and vault in this temple. Play the curious architecture student, bow politely, ask about the old pre-war combination safe that protects the temple's most sacred artifacts. He'll gladly describe the Reliquary's vault down behind the main altar — and by extension, exactly how to crack it.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Safe Cracker's got the vault specs. Pre-war dial safe in the Hidden Reliquary. That's where the scroll lives.'",
+      "npc_id": "tanaka_san",
+      "npc_name": "Tanaka-san",
+      "npc_personality": "Formal, scholarly, warm to those who try Japanese politely",
+      "target_outcomes": [
+        "share_records_politely"
+      ],
+      "conversation_type": "extraction"
+    },
+    {
+      "id": "SC4b",
+      "type": "minigame",
+      "description": "Crack open the Reliquary vault — the scroll should be here.",
+      "assigned_role": "safe_cracker",
+      "location": "hidden_reliquary",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "SC4"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Down the hidden staircase behind the main altar, past the stone doorway. The Reliquary is still and silent. The pre-war dial safe is exactly as Tanaka-san described. Lockpicks in hand, stethoscope to the metal. Spin the dial, feel for the clicks, swing the door open. The silk display pedestal where the Golden Kannon Scroll should rest... is empty. The satchel is gone. Someone got here first.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Vault's open. The scroll... is GONE. Someone already took it. Hacker — we need another lead, RIGHT NOW.'",
+      "minigame_id": "dial_rotation"
+    },
+    {
+      "id": "SC5",
+      "type": "search",
+      "description": "Now you know where it is. Crack the pagoda service hatch and retrieve the scroll.",
+      "assigned_role": "safe_cracker",
+      "location": "five_story_pagoda",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "SC4b"
+        },
+        {
+          "type": "task",
+          "id": "H6"
+        },
+        {
+          "type": "task",
+          "id": "PP5"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Tanuki's map confirms what the empty Reliquary vault already told you: the thieves moved the scroll HERE. Map in hand, keycard in hand, lockpicks in hand. Swipe the keycard, pick the old tumbler lock, lift the hatch. The Golden Kannon Scroll is folded inside a cheap blue waterproof satchel — exactly as Tanuki described. Retrieve it cleanly.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'WE'VE GOT THE SCROLL. I repeat: scroll in hand. Move to extraction.'",
+      "search_items": [
+        "item_golden_kannon_scroll"
+      ]
+    },
+    {
+      "id": "SC6",
+      "type": "handoff",
+      "description": "Bring the scroll to the driver at the Thunder Gate for extraction.",
+      "assigned_role": "safe_cracker",
+      "location": "kaminarimon_gate",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "SC5"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "The hard part is over. Walk, don't run, back through Nakamise to the Thunder Gate. Keep the scroll tucked under your jacket. Meet the driver at the black van.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Scroll delivered to the driver. Let's go home.'",
+      "handoff_item": "item_golden_kannon_scroll",
+      "handoff_to_role": "driver"
+    },
+    {
+      "id": "D1",
+      "type": "minigame",
+      "description": "Thread the black van through the tour-bus traffic and park discreetly.",
+      "assigned_role": "driver",
+      "location": "kaminarimon_gate",
+      "status": "locked",
+      "detail_description": "Asakusa Avenue is bumper-to-bumper tour buses and weaving delivery scooters. Get the van positioned with a clean sight line to the Thunder Gate without attracting traffic cops or overeager parking attendants.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Van's in position. Driver made that look easy.'",
+      "minigame_id": "steering_obstacle_course"
+    },
+    {
+      "id": "D2",
+      "type": "npc_llm",
+      "description": "Talk yo-yos with Yoshi — he knows every shortcut in Asakusa.",
+      "assigned_role": "driver",
+      "location": "nakamise_street",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "D1"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Yoshi the street performer walks home from Asakusa every night and knows every alley a van can squeeze through. Play the frustrated delivery driver or the fellow tired dad, and he'll happily sketch you his secret routes on a napkin.",
+      "act": 1,
+      "completion_flavor": "Earpiece: 'Driver's got Yoshi's shortcut routes. Escape is faster now.'",
+      "npc_id": "yoshi",
+      "npc_name": "Yoshi 'Yo-yo' Nakamura",
+      "npc_personality": "Cheerful, showy, world-class yo-yo performer",
+      "target_outcomes": [
+        "share_shortcut_map"
+      ],
+      "conversation_type": "extraction"
+    },
+    {
+      "id": "D3",
+      "type": "info_share",
+      "description": "Share the shortcut routes with the rest of the team.",
+      "assigned_role": "driver",
+      "location": "main_hall_plaza",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "D2"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "Meet the team near the Hondo plaza and share Yoshi's escape routes over comms. Everyone needs to know where to regroup if things go sideways — and it means the pickpocket can safely reach the pagoda without drawing attention.",
+      "act": 2,
+      "completion_flavor": "Earpiece: 'Routes shared. Everyone knows the backup exit now.'",
+      "info_description": "Yoshi's side-alley shortcuts out of Asakusa, bypassing main roads and camera coverage."
+    },
+    {
+      "id": "D4",
+      "type": "search",
+      "description": "Find the thieves' getaway scooter near the gate and pocket the keys.",
+      "assigned_role": "driver",
+      "location": "kaminarimon_gate",
+      "prerequisites": [
+        {
+          "type": "task",
+          "id": "D3"
+        }
+      ],
+      "status": "locked",
+      "detail_description": "A battered moped is parked too neatly behind a tour bus, keys still in the ignition — the rival crew's planned getaway. Grab the keys, sabotage their plan, and the thieves won't be going anywhere fast even if they realize we've taken the scroll.",
+      "act": 3,
+      "completion_flavor": "Earpiece: 'Scooter keys secured. The thieves are walking home.'",
+      "search_items": [
+        "item_thieves_scooter_keys"
+      ]
+    }
+  ],
+  "timeline_minutes": 90,
+  "briefing": {
+    "overview": "It's a blue-sky Golden Week afternoon at Senso-ji Temple. Cherry blossoms are everywhere, tourists are everywhere, and a K-pop cultural showcase is drawing screaming fans to the main hall. Intel says the sacred Golden Kannon Scroll is missing from its usual home in the Hidden Reliquary vault beneath the Hondo — but the rival crew that took it hasn't left the grounds yet. Break into the Reliquary to confirm it's empty, figure out where they actually stashed it, and recover it before they circle back. Walk, don't run. Smile for the photos. And whatever you do — be polite to the tanuki.",
+    "role_briefings": {
+      "grifter": "Emi, you're our face. You'll pose as a visiting K-pop idol to sweet-talk your way past the event coordinator and get backstage access. The lanyard doubles as a network key for Marcia. Keep the energy up, keep the smile wider.",
+      "hacker": "Marcia, you're the pivot of the whole op. Speak polite Japanese with Tanaka-san the records keeper — he'll tell you where the scroll lives. Then, once Lucas confirms the Reliquary is empty, go meet the Tanuki in the gardens. Yes, the tanuki. He's been watching the thieves all morning and he will absolutely tell you where they MOVED it, if you treat him right. Bring sake.",
+      "pickpocket": "Sam, follow the flyer to Kenji's manga shop. He's a huge One Piece fan. Get him talking, get him to go upstairs for his rare Volume 1, then lift the clue slip from his wallet while he's gone. The slip is in Japanese — hand it to Marcia. Later you'll lift a keycard at the pagoda.",
+      "safe_cracker": "Lucas, you're doing the heavy lifting. Warm up on the donation box, bond with Yoshi the yo-yo performer, grab Kenji's lockpick kit, consult Tanaka-san about the Reliquary vault, then crack it open. Heads up: expect a plot twist. After Marcia gets the redirect from Tanuki, you'll crack the pagoda hatch and get the scroll out clean.",
+      "driver": "Bryce, park the van at Kaminarimon, talk shortcuts with Yoshi, share escape routes with the team, and neutralize the thieves' getaway scooter. When the scroll comes your way, you're the one who gets us home."
+    }
+  },
+  "narrative_beats": [
+    {
+      "trigger": "game_start",
+      "text": "Earpiece: 'Team, welcome to Senso-ji. Cherry blossoms, tour groups, and one missing sacred scroll. Walk casual. Keep smiles on. Act two begins now.'"
+    },
+    {
+      "trigger": "task_completed:G3",
+      "text": "Earpiece: 'Grifter just charmed her way backstage as a K-pop idol. Hana-chan is telling everyone in a ten-meter radius that she just met the next big thing.'"
+    },
+    {
+      "trigger": "task_completed:PP2",
+      "text": "Earpiece: 'Kenji just bolted upstairs for his first-edition One Piece. The counter is unattended. Thirty seconds, GO.'"
+    },
+    {
+      "trigger": "task_completed:H2",
+      "text": "Earpiece: 'Tanaka-san opened the ledgers. Rough Japanese is totally working. He's pointing at an old blueprint — Hidden Reliquary vault, staircase behind the main altar. That's where the scroll lives.'"
+    },
+    {
+      "trigger": "task_completed:SC4b",
+      "text": "Earpiece: 'The vault is OPEN — and EMPTY. Silk pedestal, nothing on it. Someone already took the scroll. I repeat: we are NOT the first crew here. Hacker — we need another lead, and we need it NOW.'"
+    },
+    {
+      "trigger": "task_completed:H4",
+      "text": "Earpiece: 'Tanuki just drank the sake in one gulp, winked at Marcia, and DREW US A MAP. The thieves MOVED it — it's at the Five-Story Pagoda service hatch. Everyone — converge. Also, he says Bryce looks tired.'"
+    },
+    {
+      "trigger": "task_completed:SC5",
+      "text": "Earpiece: 'WE'VE GOT THE SCROLL. Folded neat inside a cheap blue satchel. The Golden Kannon is back in our hands. Extraction NOW.'"
+    },
+    {
+      "trigger": "all_tasks_complete",
+      "text": "Earpiece: 'Scroll's in the van. Scooter's dead. We're rolling out through Yoshi's shortcut alley. Mission accomplished, crew. Somewhere in the gardens a certain tanuki is raising a tiny sake cup in salute.'"
+    }
+  ],
+  "objective_location_id": "five_story_pagoda",
+  "objective_item_hint": "The Golden Kannon Scroll",
+  "generated_at": "2026-02-05T00:00:00Z"
+}

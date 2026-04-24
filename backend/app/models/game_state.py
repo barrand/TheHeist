@@ -67,6 +67,7 @@ class Task(BaseModel):
     
     # NPC task completion criteria
     target_outcomes: List[str] = Field(default_factory=list, description="For NPC_LLM: outcome IDs to achieve for auto-completion")
+    conversation_type: Optional[str] = Field(None, description="For NPC_LLM: 'extraction' (get info) | 'persuasion' (get commitment) | 'diversion' (cause distraction). Set at generation time; service falls back to keyword classification when absent.")
     
     # Type-specific metadata
     minigame_id: Optional[str] = Field(None, description="For MINIGAME: which minigame to play")
@@ -120,6 +121,8 @@ class NPCInfoItem(BaseModel):
     confidence: str = Field(..., description="How freely NPC shares: HIGH, MEDIUM, LOW")
     description: str = Field(..., description="What the NPC knows")
     secret_value: Optional[str] = Field(None, description="The actual concrete secret (codes, frequencies, etc.)")
+    verification_keywords: List[str] = Field(default_factory=list, description="Tokens that must appear in NPC's response to count as a reveal (fallback: auto-extract from secret_value)")
+    trigger_questions: List[str] = Field(default_factory=list, description="Example player questions that should qualify as 'directly asked' about this topic")
 
 
 class NPCAction(BaseModel):
@@ -128,13 +131,18 @@ class NPCAction(BaseModel):
     confidence: str = Field(..., description="How hard to convince: HIGH, MEDIUM, LOW, VERY HIGH")
     description: str = Field(..., description="What the NPC can be convinced to do")
     secret_value: Optional[str] = Field(None, description="The specific commitment when action is agreed to")
+    verification_keywords: List[str] = Field(default_factory=list, description="Tokens that must appear in NPC's response to count as a reveal (fallback: auto-extract from secret_value)")
+    trigger_questions: List[str] = Field(default_factory=list, description="Example player asks that should qualify as 'directly asked' for this action")
 
 
 class NPCCoverOption(BaseModel):
     """A cover story a player can use when talking to this NPC"""
     cover_id: str = Field(..., description="Cover identifier (e.g., 'new_guard', 'journalist')")
     description: str = Field(..., description="What the player claims to be")
-    npc_reaction: str = Field(default="", description="How the NPC feels about this cover (fed to LLM)")
+    npc_reaction: str = Field(default="", description="How the NPC feels about this cover (fed to LLM as pacing hint)")
+    suspicion_level: int = Field(default=2, description="Initial suspicion 0-5 (0=trusts cover, 5=immediately suspicious). Used to offset starting rapport.")
+    strengths: List[str] = Field(default_factory=list, description="Topics this cover makes natural to ask about")
+    red_flags: List[str] = Field(default_factory=list, description="Topics that would immediately blow this cover")
 
 
 class NPCData(BaseModel):
@@ -192,6 +200,10 @@ class GameState(BaseModel):
     elapsed_minutes: int = Field(default=0, description="Time elapsed")
     briefing: Dict = Field(default_factory=dict, description="Team briefing with overview and role_briefings")
     narrative_beats: List[Dict] = Field(default_factory=list, description="Story beats triggered by task milestones")
+    role_display_names: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Optional per-scenario labels for UI (role_id -> display string, e.g. Driver - Bryce)",
+    )
     
     # NPC conversation tracking
     achieved_outcomes: Dict[str, List[str]] = Field(default_factory=dict, description="player_id -> [outcome_ids] (persists across cooldowns)")

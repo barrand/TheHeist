@@ -94,6 +94,7 @@ class _NpcTestScreenState extends State<NpcTestScreen> {
 
     final targetOutcomes = (npcData['target_outcomes'] as List<dynamic>? ?? []).cast<String>();
     final missionBrief = npcData['task_description'] as String? ?? '';
+    final conversationType = npcData['conversation_type'] as String?;
 
     Navigator.push(
       context,
@@ -108,6 +109,7 @@ class _NpcTestScreenState extends State<NpcTestScreen> {
           playerId: _playerId,
           targetOutcomes: targetOutcomes,
           missionBrief: missionBrief,
+          conversationType: conversationType,
         ),
       ),
     );

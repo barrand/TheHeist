@@ -50,8 +50,8 @@ class ExperienceLoader:
     ### Hacker
     **Tasks:**
     1. **🎮 wire_connecting** - Prep Hacking Device
-       - Assemble and configure the specialized hacking device at the crew hideout.
-       - *Location:* Crew Hideout
+       - Assemble and configure the specialized hacking device on-site.
+       - *Location:* (markdown uses location id, e.g. gala_ballroom)
        - *Dependencies:* None (Starting task)
     """
     
@@ -196,6 +196,8 @@ class ExperienceLoader:
                     confidence=info['confidence'],
                     description=info['description'],
                     secret_value=info.get('secret_value'),
+                    verification_keywords=info.get('verification_keywords') or [],
+                    trigger_questions=info.get('trigger_questions') or [],
                 ))
             
             # Parse actions available
@@ -206,6 +208,8 @@ class ExperienceLoader:
                     confidence=action['confidence'],
                     description=action['description'],
                     secret_value=action.get('secret_value'),
+                    verification_keywords=action.get('verification_keywords') or [],
+                    trigger_questions=action.get('trigger_questions') or [],
                 ))
             
             # Parse cover options
@@ -214,7 +218,10 @@ class ExperienceLoader:
                 cover_options.append(NPCCoverOption(
                     cover_id=cover['cover_id'],
                     description=cover['description'],
-                    npc_reaction=cover.get('npc_reaction', '')
+                    npc_reaction=cover.get('npc_reaction', ''),
+                    suspicion_level=int(cover.get('suspicion_level', 2)),
+                    strengths=cover.get('strengths') or [],
+                    red_flags=cover.get('red_flags') or [],
                 ))
             
             npcs.append(NPCData(
@@ -290,6 +297,7 @@ class ExperienceLoader:
                 prerequisites=prerequisites,
                 dependencies=task_data.get('dependencies', []),
                 target_outcomes=task_data.get('target_outcomes', []),
+                conversation_type=task_data.get('conversation_type'),
                 minigame_id=task_data.get('minigame_id'),
                 npc_id=task_data.get('npc_id'),
                 npc_name=task_data.get('npc_name'),
@@ -304,6 +312,13 @@ class ExperienceLoader:
         
         # Set initial task statuses
         self._set_initial_statuses(tasks)
+
+        role_display_names: Dict[str, str] = {}
+        rdn = data.get("role_display_names")
+        if isinstance(rdn, dict):
+            role_display_names = {
+                str(k): str(v) for k, v in rdn.items() if k is not None and v is not None
+            }
         
         # Create GameState
         game_state = GameState(
@@ -316,7 +331,8 @@ class ExperienceLoader:
             timeline_minutes=data.get('timeline_minutes', 120),
             elapsed_minutes=0,
             briefing=data.get('briefing', {}),
-            narrative_beats=data.get('narrative_beats', [])
+            narrative_beats=data.get('narrative_beats', []),
+            role_display_names=role_display_names,
         )
         
         logger.info(f"✅ Loaded scenario from JSON: {len(tasks)} tasks, {len(npcs)} NPCs, {len(locations)} locations, {len(game_state.narrative_beats)} narrative beats")

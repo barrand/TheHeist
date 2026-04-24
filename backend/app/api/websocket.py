@@ -368,7 +368,14 @@ async def handle_start_game(room_code: str, player_id: str, data: Dict[str, Any]
             "message": "Could not start game (not host, not enough players, or roles not selected)"
         })
         return
-    
+
+    # Immediately notify everyone that the heist is starting so all clients
+    # (not just the host) can show a generation/loading modal right away.
+    await ws_manager.broadcast_to_room(room_code, {
+        "type": "scenario_generating",
+        "message": "🎯 Assembling your crew...",
+    })
+
     # Load experience — generate on the fly if the file doesn't exist yet
     room = room_manager.get_room(room_code)
     selected_roles = room.get_selected_roles()
@@ -450,6 +457,16 @@ async def handle_start_game(room_code: str, player_id: str, data: Dict[str, Any]
         else:
             logger.info(f"⏭️  Skipping image generation (E2E testing mode)")
         
+        players_snapshot = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "role": p.role,
+                "location": p.location,
+            }
+            for p in room.players.values()
+        ]
+
         # Send game started to each player with their specific tasks
         for pid, player in room.players.items():
             player_tasks = game_state.get_available_tasks_for_role(player.role)
@@ -466,6 +483,8 @@ async def handle_start_game(room_code: str, player_id: str, data: Dict[str, Any]
                 locations=[loc.model_dump(mode='json') for loc in game_state.locations],
                 starting_location=player.location,
                 briefing=game_state.briefing,
+                players=players_snapshot,
+                role_display_names=game_state.role_display_names,
             )
             logger.info(f"📍 Sending {len(game_state.locations)} locations to player {pid} (starting at {player.location})")
             await ws_manager.send_to_player(room_code, pid, game_started.model_dump(mode='json'))
@@ -726,13 +745,14 @@ async def handle_move_location(room_code: str, player_id: str, data: Dict[str, A
     room = room_manager.get_room(room_code)
     if room and player_id in room.players:
         # Normalize location to lowercase for consistent comparison with task locations
-        room.players[player_id].location = location.lower() if location else location
-        
+        norm = location.lower() if location else location
+        room.players[player_id].location = norm
+
         player_moved = PlayerMovedMessage(
             type="player_moved",
             player_id=player_id,
             player_name=room.players[player_id].name,
-            location=location
+            location=norm,
         )
         await ws_manager.broadcast_to_room(room_code, player_moved.model_dump(mode='json'))
 
@@ -755,7 +775,14 @@ async def handle_handoff_item(room_code: str, player_id: str, data: Dict[str, An
     
     from_player = room.players[player_id]
     to_player = room.players[to_player_id]
-    
+
+    if not from_player.location or not to_player.location:
+        await ws_manager.send_to_player(room_code, player_id, {
+            "type": "error",
+            "message": "Cannot transfer items before the heist has started",
+        })
+        return
+
     # Check if both players are in same location (case-insensitive)
     if from_player.location.lower() != to_player.location.lower():
         await ws_manager.send_to_player(room_code, player_id, {

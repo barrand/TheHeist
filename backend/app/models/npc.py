@@ -58,6 +58,7 @@ class StartConversationRequest(BaseModel):
     player_id: str = Field(..., description="Player starting the conversation")
     target_outcomes: List[str] = Field(default_factory=list, description="Specific outcome IDs the player needs from this conversation")
     task_description: str = Field("", description="Mission brief / task description for context-aware responses")
+    conversation_type: Optional[str] = Field(None, description="'extraction' | 'persuasion' | 'diversion'. Overrides keyword classification.")
 
 
 class StartConversationResponse(BaseModel):

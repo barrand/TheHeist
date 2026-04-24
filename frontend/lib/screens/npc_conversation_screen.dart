@@ -22,6 +22,7 @@ class NPCConversationScreen extends StatefulWidget {
   final String? playerId;
   final List<String> targetOutcomes;
   final String missionBrief;
+  final String? conversationType;
 
   const NPCConversationScreen({
     Key? key,
@@ -34,6 +35,7 @@ class NPCConversationScreen extends StatefulWidget {
     this.playerId,
     this.targetOutcomes = const [],
     this.missionBrief = '',
+    this.conversationType,
   }) : super(key: key);
 
   @override
@@ -101,6 +103,7 @@ class _NPCConversationScreenState extends State<NPCConversationScreen> {
         playerId: widget.playerId!,
         targetOutcomes: widget.targetOutcomes,
         taskDescription: widget.missionBrief,
+        conversationType: widget.conversationType,
       );
 
       if (!mounted) return;

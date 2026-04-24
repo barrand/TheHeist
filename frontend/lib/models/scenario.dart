@@ -8,6 +8,8 @@ class Scenario {
   /// Suggested roles for this scenario — players may pick any roles they like.
   /// These are shown as defaults in the lobby but not enforced.
   final List<String> rolesSuggested;
+  /// Optional per-scenario UI labels for roles (`role_id` → e.g. "Driver - Bryce").
+  final Map<String, String> roleDisplayNames;
 
   const Scenario({
     required this.scenarioId,
@@ -16,9 +18,19 @@ class Scenario {
     required this.objective,
     required this.summary,
     required this.rolesSuggested,
+    this.roleDisplayNames = const {},
   });
 
   factory Scenario.fromJson(Map<String, dynamic> json) {
+    final rawNames = json['role_display_names'];
+    final Map<String, String> displayNames = {};
+    if (rawNames is Map) {
+      rawNames.forEach((k, v) {
+        if (k != null && v != null) {
+          displayNames[k.toString()] = v.toString();
+        }
+      });
+    }
     return Scenario(
       scenarioId: json['scenario_id'] as String,
       name: json['name'] as String,
@@ -30,6 +42,7 @@ class Scenario {
               [])
           .map((role) => role as String)
           .toList(),
+      roleDisplayNames: displayNames,
     );
   }
 

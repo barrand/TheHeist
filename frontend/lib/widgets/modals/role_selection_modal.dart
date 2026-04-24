@@ -10,7 +10,9 @@ class RoleSelectionModal extends StatefulWidget {
   final List<Map<String, dynamic>> players;
   final Function(String roleId) onSelectRole;
   final String initialGender; // Initial gender preference
-  
+  /// Optional scenario-specific labels (`role_id` → e.g. "Driver - Bryce").
+  final Map<String, String> roleDisplayNames;
+
   const RoleSelectionModal({
     super.key,
     required this.availableRoles,
@@ -18,6 +20,7 @@ class RoleSelectionModal extends StatefulWidget {
     required this.players,
     required this.onSelectRole,
     required this.initialGender,
+    this.roleDisplayNames = const {},
   });
 
   @override
@@ -235,7 +238,7 @@ class _RoleSelectionModalState extends State<RoleSelectionModal> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          role.name,
+                                          widget.roleDisplayNames[roleId] ?? role.name,
                                           style: TextStyle(
                                             color: isSelected
                                                 ? AppColors.textPrimary

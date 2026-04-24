@@ -27,17 +27,37 @@ _MANIFEST_FILENAME = "_manifest.json"
 # Manifest helpers
 # ------------------------------------------------------------------
 
+_LOCATION_IMAGE_FIELDS = ("id", "name", "description", "category", "visual")
+_ITEM_IMAGE_FIELDS = ("id", "name", "description", "visual")
+_NPC_IMAGE_FIELDS = (
+    "id", "name", "role", "personality", "location",
+    "gender", "ethnicity", "clothing", "expression", "attitude", "details",
+)
+
+
+def _pick(d: Dict, keys) -> Dict:
+    return {k: d.get(k) for k in keys if k in d}
+
+
 def _content_hash(experience_dict: Dict) -> str:
-    """Deterministic MD5 hash of the experience data that drives image generation.
-    
-    Only hashes fields that affect image content (locations, items, NPCs) —
-    metadata like scenario_id/objective are excluded so adding context fields
-    doesn't invalidate existing manifests.
+    """Deterministic MD5 hash of only the fields that drive image generation.
+
+    Explicitly whitelists visual-relevant fields per entity so non-visual
+    metadata (NPC conversation data like verification_keywords, trigger_questions,
+    secret_value, cover_options, etc.) does NOT invalidate existing images.
     """
+    locations = [_pick(l, _LOCATION_IMAGE_FIELDS) for l in experience_dict.get("locations", [])]
+
+    items_by_location = {}
+    for loc, items in (experience_dict.get("items_by_location") or {}).items():
+        items_by_location[loc] = [_pick(i, _ITEM_IMAGE_FIELDS) for i in items]
+
+    npcs = [_pick(n, _NPC_IMAGE_FIELDS) for n in experience_dict.get("npcs", [])]
+
     image_data = {
-        k: experience_dict[k]
-        for k in ("locations", "items_by_location", "npcs")
-        if k in experience_dict
+        "locations": locations,
+        "items_by_location": items_by_location,
+        "npcs": npcs,
     }
     serialized = json.dumps(image_data, sort_keys=True, default=str)
     return hashlib.md5(serialized.encode()).hexdigest()

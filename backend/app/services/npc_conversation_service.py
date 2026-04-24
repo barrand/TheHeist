@@ -80,18 +80,30 @@ def rapport_label(rapport: float) -> str:
 class ConversationSession:
     def __init__(self, npc_id: str, player_id: str, cover_id: str,
                  difficulty: str, target_outcomes: List[str] = None,
-                 task_description: str = ""):
+                 task_description: str = "",
+                 conversation_type: Optional[str] = None,
+                 cover_suspicion: int = 2):
         self.npc_id = npc_id
         self.player_id = player_id
         self.cover_id = cover_id
         self.difficulty = difficulty
         self.target_outcomes: List[str] = target_outcomes or []
         self.task_description: str = task_description
+        self.conversation_type: Optional[str] = conversation_type
         self.conversation_history: List[Dict] = []
         self.current_responses: List[QuickResponseOption] = []
+        # Track which target outcomes have been revealed in THIS session (for coherence)
+        self.revealed_outcomes: List[str] = []
 
         cfg = DIFFICULTY_CONFIG.get(difficulty, DIFFICULTY_CONFIG["medium"])
-        self.rapport: float = cfg["starting_rapport"]
+        # Cover suspicion shifts both starting rapport AND reveal threshold:
+        #   suspicion 0 (perfect cover) → higher start, much lower threshold
+        #   suspicion 2 (neutral)        → unchanged
+        #   suspicion 5 (very sus)       → lower start, higher threshold
+        suspicion_offset = (2 - cover_suspicion) * 0.6
+        self.rapport: float = max(0.5, min(5.0, cfg["starting_rapport"] + suspicion_offset))
+        # A perfectly trusted cover unlocks reveals much sooner; a sus cover takes longer.
+        self.reveal_threshold: float = max(2.0, min(5.0, cfg["reveal_threshold"] - suspicion_offset))
 
     def add_message(self, text: str, is_player: bool):
         self.conversation_history.append({
@@ -145,6 +157,7 @@ class NPCConversationService:
         game_state: GameState,
         target_outcomes: List[str] = None,
         task_description: str = "",
+        conversation_type: Optional[str] = None,
     ) -> Tuple[str, List[QuickResponseOption], int]:
         """Start a new conversation. Returns (greeting, quick_responses, rapport_int)."""
 
@@ -155,9 +168,14 @@ class NPCConversationService:
                 npc_reaction="An unknown person"
             )
 
-        session = ConversationSession(npc.id, player_id, cover_id, difficulty,
-                                      target_outcomes=target_outcomes or [],
-                                      task_description=task_description)
+        cover_suspicion = getattr(cover, "suspicion_level", 2) or 2
+        session = ConversationSession(
+            npc.id, player_id, cover_id, difficulty,
+            target_outcomes=target_outcomes or [],
+            task_description=task_description,
+            conversation_type=conversation_type,
+            cover_suspicion=cover_suspicion,
+        )
         self.sessions[(player_id, npc.id)] = session
 
         # Store cover in game state
@@ -304,9 +322,15 @@ Be natural and in character. Just the dialogue, no quotes or formatting."""
     _DIVERSION_KEYWORDS = {"diversion", "distract", "draw away", "scene", "commotion", "lure"}
     _PERSUASION_KEYWORDS = {"convince", "persuade", "charm", "gain access", "grant", "unlock", "allow"}
 
-    def _classify_task(self, task_description: str) -> str:
-        """Classify the player's task for context-aware quick response templates."""
-        desc_lower = task_description.lower()
+    def _classify_task(self, session: ConversationSession) -> str:
+        """Classify the player's task for context-aware quick response templates.
+
+        Prefers session.conversation_type (set at scenario generation time),
+        falls back to keyword classification on task description.
+        """
+        if session.conversation_type in ("extraction", "diversion", "persuasion"):
+            return session.conversation_type
+        desc_lower = (session.task_description or "").lower()
         if any(kw in desc_lower for kw in self._DIVERSION_KEYWORDS):
             return "diversion"
         if any(kw in desc_lower for kw in self._PERSUASION_KEYWORDS):
@@ -342,7 +366,7 @@ Be natural and in character. Just the dialogue, no quotes or formatting."""
         cover_desc = cover.description if cover else "Someone at the event"
         option_count = 4 if include_wildcard else 3
 
-        task_type = self._classify_task(session.task_description)
+        task_type = self._classify_task(session)
 
         # Focus directive: prevent background knowledge contamination
         focus_directive = ""
@@ -353,12 +377,9 @@ Be natural and in character. Just the dialogue, no quotes or formatting."""
                 "ALL responses must relate to reaching the stated objective.\n"
             )
 
-        if task_type == "diversion":
-            spectrum = self._diversion_template(rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard)
-        elif task_type == "persuasion":
-            spectrum = self._persuasion_template(rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard)
-        else:
-            spectrum = self._extraction_template(rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard)
+        spectrum = self._unified_template(
+            task_type, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard
+        )
 
         prompt = f"""Generate {option_count} response options for a player in a heist NPC conversation.
 
@@ -405,69 +426,48 @@ Return ONLY a JSON array (no markdown):
             logger.error(f"Error generating quick responses: {e}", exc_info=True)
             return self._fallback_quick_responses(rapport_build, steer_delta, probe_cost)
 
-    def _extraction_template(self, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard) -> str:
-        """Default info-extraction template: rapport / steer / probe."""
+    def _unified_template(
+        self, task_type: str,
+        rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard,
+    ) -> str:
+        """Unified 3-tier template with task-type framing.
+
+        Tier 1 = warm, cover-appropriate (builds rapport).
+        Tier 2 = steers toward the objective, cover-appropriate angle.
+        Tier 3 = directly goes for the objective using the specified tactic.
+        Wildcard = funny/disastrous. NO self-descriptive labels ("APPLY PRESSURE",
+        "GO FOR IT") leak into the generated dialogue — we describe intent, not label it.
+        """
+
+        if task_type == "diversion":
+            tier3_goal = "Attempt to trigger the specific distraction the objective describes. Be bold and actionable."
+            tier2_goal = "Plant a seed — casually mention something that could justify the NPC needing to leave their post."
+        elif task_type == "persuasion":
+            tier3_goal = "Make the specific ask outlined in the objective. Give a plausible, cover-consistent reason."
+            tier2_goal = "Warm up the ask — mention the situation that will motivate your request, without asking yet."
+        else:  # extraction
+            tier3_goal = "Ask directly about the specific thing the objective calls for. Be specific, not vague."
+            tier2_goal = "Naturally steer toward the objective topic using something cover-appropriate."
+
         wildcard = ""
         if include_wildcard:
             wildcard = f"""
-4. WILDCARD (rapport_delta: {wildcard_cost}):
-   An absurd, funny, or socially disastrous thing the player could blurt out.
-   GENUINELY FUNNY and setting-specific. Examples:
-   - To a guard: "So, hypothetically, how would one rob this place?"
-   - To a curator: "Is that painting real? I've seen better on hotel walls."
+4. (rapport_delta: {wildcard_cost}, is_wildcard: true):
+   A wildly inappropriate, absurd, or comedic line that would derail everything.
+   Must be setting-specific and genuinely funny. Examples:
+   - To a receptionist: "Quick question — is your tablet Bluetooth? Mine's pairing with it."
+   - To a guard: "Hypothetically, if someone needed to disappear for five minutes...?"
 """
-        return f"""1. RAPPORT BUILDER (rapport_delta: {rapport_build}):
-   Safe, natural conversation fitting the cover. Does NOT reference the objective.
+        return f"""Write 3 SHORT in-character player lines. No labels or strategy names should appear in the text.
 
-2. SUBTLE STEER (rapport_delta: {steer_delta}):
-   Cover-appropriate comment that naturally approaches the objective topic.
+1. (rapport_delta: {rapport_build}):
+   Warm, natural small talk consistent with the player's cover. Does NOT reference the objective.
 
-3. DIRECT PROBE (rapport_delta: {probe_cost}):
-   Asks more directly about the objective. Feels pushy or suspicious.
-{wildcard}"""
+2. (rapport_delta: {steer_delta}):
+   {tier2_goal} Should sound offhand, not interrogative.
 
-    def _diversion_template(self, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard) -> str:
-        """Diversion/distraction template: escalating from subtle to dramatic."""
-        wildcard = ""
-        if include_wildcard:
-            wildcard = f"""
-4. WILDCARD — NUCLEAR OPTION (rapport_delta: {wildcard_cost}):
-   The most absurd, outrageous distraction imaginable. Guaranteed chaos.
-   Think: fake a medical emergency, accuse the NPC of something wild, start singing.
-"""
-        return f"""1. PLAY IT COOL (rapport_delta: {rapport_build}):
-   Friendly small talk that puts the NPC at ease. Builds rapport naturally.
-   Sets up the moment — the calm before the storm.
-
-2. PLANT THE SEED (rapport_delta: {steer_delta}):
-   Casually mention something mildly alarming or unusual. Create doubt or curiosity.
-   Examples: "Did you hear that noise from the east wing?" or "Is that smoke?"
-
-3. GO FOR IT (rapport_delta: {probe_cost}):
-   The big dramatic move. Bold, funny, risky. Knock something over, fake an emergency,
-   cause a commotion. The kind of thing that makes the NPC forget what they were doing.
-{wildcard}"""
-
-    def _persuasion_template(self, rapport_build, steer_delta, probe_cost, wildcard_cost, include_wildcard) -> str:
-        """Persuasion/access template: trust-building to pressure."""
-        wildcard = ""
-        if include_wildcard:
-            wildcard = f"""
-4. WILDCARD (rapport_delta: {wildcard_cost}):
-   An absurd bribe, over-the-top flattery, or hilariously inappropriate persuasion attempt.
-   Examples: "What if I told you I'm actually the owner's nephew?" or offering imaginary VIP tickets.
-"""
-        return f"""1. BUILD TRUST (rapport_delta: {rapport_build}):
-   Demonstrate credibility and empathy. Show you understand the NPC's position.
-   Make them feel respected and heard.
-
-2. MAKE YOUR CASE (rapport_delta: {steer_delta}):
-   Present a plausible, cover-appropriate reason for what you need.
-   Logical, reasonable, with just enough urgency to be convincing.
-
-3. APPLY PRESSURE (rapport_delta: {probe_cost}):
-   Use urgency, authority, or emotional leverage. Push harder but risk pushback.
-   The NPC might comply but won't feel good about it.
+3. (rapport_delta: {probe_cost}):
+   {tier3_goal} Single clear sentence.
 {wildcard}"""
 
     # ------------------------------------------------------------------
@@ -487,11 +487,16 @@ Return ONLY a JSON array (no markdown):
 
         cover_desc = cover.description if cover else "Someone at the event"
         trust_desc = cover.npc_reaction if cover else "An unknown person"
+        cover_strengths = getattr(cover, "strengths", []) if cover else []
+        cover_red_flags = getattr(cover, "red_flags", []) if cover else []
 
         # Separate target vs background knowledge
         target_info, target_actions, background = self._categorize_npc_knowledge(
             npc, target_outcomes, already_achieved
         )
+
+        # Issue E: trigger questions for the remaining target outcomes
+        trigger_hints = self._collect_trigger_questions(npc, target_outcomes - already_achieved)
 
         target_section = ""
         if target_info or target_actions:
@@ -500,6 +505,22 @@ Return ONLY a JSON array (no markdown):
                 target_section += "Info you could share:\n" + "\n".join(target_info) + "\n"
             if target_actions:
                 target_section += "Actions you could agree to:\n" + "\n".join(target_actions) + "\n"
+            if trigger_hints:
+                target_section += (
+                    "\nThe player must ask something LIKE one of these to qualify as 'directly asked':\n"
+                    + "\n".join(f"  • \"{q}\"" for q in trigger_hints) + "\n"
+                )
+
+        # Issue G: already-revealed secrets stay in context for coherence
+        revealed_section = ""
+        if session.revealed_outcomes:
+            revealed_lines = self._already_revealed_lines(npc, session.revealed_outcomes)
+            if revealed_lines:
+                revealed_section = (
+                    "=== Already revealed to this person in THIS conversation "
+                    "(stay consistent if they follow up) ===\n"
+                    + "\n".join(revealed_lines) + "\n"
+                )
 
         background_section = ""
         if background:
@@ -509,12 +530,24 @@ Return ONLY a JSON array (no markdown):
                 background_section = "=== Other things you know (share freely as flavor) ===\n"
             background_section += "\n".join(background) + "\n"
 
+        # Issue B: cover strengths/red_flags as explicit guidance
+        cover_guidance = ""
+        if cover_strengths or cover_red_flags:
+            cover_guidance = "=== What this cover identity explains ===\n"
+            if cover_strengths:
+                cover_guidance += "Topics this cover makes NATURAL (don't react suspiciously if asked):\n"
+                cover_guidance += "\n".join(f"  • {s}" for s in cover_strengths) + "\n"
+            if cover_red_flags:
+                cover_guidance += "Topics that would BLOW this cover (react with alarm if they go here):\n"
+                cover_guidance += "\n".join(f"  • {r}" for r in cover_red_flags) + "\n"
+
         relationships = f"\nPeople you know: {npc.relationships}" if npc.relationships else ""
         story_facts = f"\n=== WORLD FACTS (never contradict these) ===\n{npc.story_context}\n" if npc.story_context else ""
 
         # Rapport-based pacing
         rapport = session.rapport
-        reveal_ok = rapport >= cfg["reveal_threshold"]
+        reveal_threshold = getattr(session, "reveal_threshold", cfg["reveal_threshold"])
+        reveal_ok = rapport >= reveal_threshold
         remaining = len(target_outcomes - already_achieved)
 
         if remaining == 0:
@@ -527,7 +560,7 @@ Return ONLY a JSON array (no markdown):
             )
         elif not reveal_ok:
             pacing = (
-                f"PACING: Rapport is {rapport:.1f}/5 (need {cfg['reveal_threshold']} to share secrets). "
+                f"PACING: Rapport is {rapport:.1f}/5 (need {reveal_threshold:.1f} to share secrets). "
                 f"You're warming up but not ready to share sensitive info. Chat naturally. "
                 f"If the player asks about the objective, deflect politely — you don't know them well enough yet. "
                 f"{remaining} outcome(s) remaining."
@@ -558,7 +591,9 @@ Location: {npc.location}{relationships}
 The person talking to you claims to be: {cover_desc}
 Your instinct about this person: {trust_desc}
 
+{cover_guidance}
 {target_section}
+{revealed_section}
 {background_section}
 Current rapport: {rapport:.1f} out of 5
 Conversation turn: {session.turn_count}
@@ -596,16 +631,20 @@ If nothing was revealed: {{"response": "your dialogue", "outcomes": []}}"""
             response_text = re.sub(r'\s*\[[\w]+\]\s*', ' ', response_text).strip()
 
             # Verify claimed outcomes against actual secret values in the response
-            secret_map = self._get_secret_values_map(npc)
             verified_outcomes = []
             for oid in claimed_outcomes:
-                secret_val = secret_map.get(oid)
-                if not secret_val:
-                    verified_outcomes.append(oid)  # No secret_value to check against
-                elif self._verify_outcome(response_text, secret_val):
+                info_or_action = self._find_outcome(npc, oid)
+                if info_or_action is None:
+                    verified_outcomes.append(oid)  # Unknown outcome, trust the LLM
+                elif self._verify_outcome_v2(response_text, info_or_action):
                     verified_outcomes.append(oid)
                 else:
                     logger.info(f"Stripped unverified outcome '{oid}' — NPC talked around it without revealing specifics")
+
+            # Issue G: Track what we've revealed in this session for follow-up coherence
+            for oid in verified_outcomes:
+                if oid not in session.revealed_outcomes:
+                    session.revealed_outcomes.append(oid)
 
             logger.info(f"NPC response: '{response_text[:80]}' | claimed: {claimed_outcomes} | verified: {verified_outcomes} | rapport: {rapport:.1f}")
             return response_text, verified_outcomes
@@ -686,29 +725,47 @@ End this conversation naturally and firmly. 1-2 sentences. Just the dialogue."""
 
         return target_info, target_actions, background
 
-    def _get_secret_values_map(self, npc: NPCData) -> Dict[str, str]:
-        """Build a map of outcome_id -> secret_value for verification."""
-        secret_map = {}
+    def _find_outcome(self, npc: NPCData, outcome_id: str):
+        """Return the NPCInfoItem or NPCAction matching outcome_id, or None."""
         for item in npc.information_known:
-            if item.info_id and item.secret_value:
-                secret_map[item.info_id] = item.secret_value
+            if item.info_id == outcome_id:
+                return item
         for action in npc.actions_available:
-            if action.action_id and action.secret_value:
-                secret_map[action.action_id] = action.secret_value
-        return secret_map
+            if action.action_id == outcome_id:
+                return action
+        return None
 
-    def _verify_outcome(self, response_text: str, secret_value: str) -> bool:
-        """Check if the NPC response actually contains the secret value's key data."""
+    def _verify_outcome_v2(self, response_text: str, item) -> bool:
+        """Verify the NPC response reveals the secret.
+
+        Priority:
+        1. If item has verification_keywords, require at least 1 to appear (most robust).
+        2. Otherwise, fall back to the token-extraction heuristic on secret_value.
+        3. If no secret_value either, trust the LLM.
+        """
         response_lower = response_text.lower()
+        keywords = getattr(item, "verification_keywords", None) or []
+        secret_value = getattr(item, "secret_value", None) or ""
 
-        # Extract key tokens from the secret value (numbers, proper nouns, specific terms)
+        if keywords:
+            # Require at least one keyword to appear (generous; keywords are curated)
+            hits = [kw for kw in keywords if kw.lower() in response_lower]
+            verified = len(hits) >= 1
+            if not verified:
+                logger.info(
+                    f"Outcome verification FAILED (keywords): none of {keywords} found in response"
+                )
+            return verified
+
+        if not secret_value:
+            return True  # Nothing to verify against
+
+        # Fallback: auto-extract tokens from secret_value
         tokens = re.findall(r'\b[\w.]+\b', secret_value)
         key_tokens = []
         for token in tokens:
-            # Keep numbers, codes, specific data points
             if re.match(r'\d', token):
                 key_tokens.append(token.lower())
-            # Keep words >= 4 chars that aren't common filler
             elif len(token) >= 4 and token.lower() not in {
                 'will', 'that', 'this', 'with', 'from', 'they', 'have', 'been',
                 'were', 'their', 'about', 'would', 'could', 'should', 'exactly',
@@ -717,32 +774,66 @@ End this conversation naturally and firmly. 1-2 sentences. Just the dialogue."""
                 key_tokens.append(token.lower())
 
         if not key_tokens:
-            return True  # No verifiable tokens, trust the LLM
+            return True
 
-        # Require at least half of key tokens to be present in the response
         matches = sum(1 for t in key_tokens if t in response_lower)
-        threshold = max(1, len(key_tokens) // 2)
+        threshold = max(1, len(key_tokens) // 3)  # More forgiving: 1/3 instead of 1/2
         verified = matches >= threshold
         if not verified:
             logger.info(
-                f"Outcome verification FAILED: needed {threshold}/{len(key_tokens)} key tokens, "
+                f"Outcome verification FAILED (tokens): needed {threshold}/{len(key_tokens)}, "
                 f"found {matches}. Tokens: {key_tokens}"
             )
         return verified
 
+    def _collect_trigger_questions(self, npc: NPCData, outcome_ids: set) -> List[str]:
+        """Collect trigger_questions examples for remaining outcomes."""
+        questions = []
+        for item in npc.information_known:
+            if item.info_id in outcome_ids:
+                questions.extend(getattr(item, "trigger_questions", None) or [])
+        for action in npc.actions_available:
+            if action.action_id in outcome_ids:
+                questions.extend(getattr(action, "trigger_questions", None) or [])
+        # Dedupe, cap at 5
+        seen = set()
+        unique = []
+        for q in questions:
+            if q not in seen:
+                seen.add(q)
+                unique.append(q)
+        return unique[:5]
+
+    def _already_revealed_lines(self, npc: NPCData, revealed_ids: List[str]) -> List[str]:
+        """Format already-revealed secrets for the 'already shared' prompt section."""
+        lines = []
+        for oid in revealed_ids:
+            item = self._find_outcome(npc, oid)
+            if item and item.secret_value:
+                lines.append(f"- [{oid}] {item.description} → \"{item.secret_value}\"")
+            elif item:
+                lines.append(f"- [{oid}] {item.description}")
+        return lines
+
     def _difficulty_prompt(self, difficulty: str) -> str:
         if difficulty == "easy":
             return """Difficulty: easy
-- Accept their cover story at face value. Be friendly.
-- When rapport is high and they ask about your secrets, share willingly."""
+- Accept the cover story at face value. Be warm and chatty.
+- Volunteer flavor details. Do NOT grill them about their backstory.
+- When rapport is high and they ask about a secret — even generally — share willingly.
+- Never turn hostile unless they say something outright threatening."""
         elif difficulty == "hard":
             return """Difficulty: hard
-- Be observant and skeptical. Notice inconsistencies.
-- Even at high rapport, require the question to feel very natural before sharing secrets."""
+- Be observant and skeptical. Quietly cross-check their story.
+- You MAY ask one cover-verification question per conversation ("Who did you say sent you?", "Which department?").
+- Notice specifics that don't fit their cover and push back once.
+- Even at high rapport, require the question to be DIRECT and SPECIFIC before sharing a secret.
+- If they push on a red-flag topic for their cover, become visibly suspicious and shut down."""
         else:
             return """Difficulty: medium
-- Be realistic — friendly but not giving away secrets to strangers.
-- At high rapport, share if the question feels natural for the conversation."""
+- Treat them like a polite acquaintance: friendly but not forthcoming with strangers.
+- If something in their cover feels thin, mention it in passing but don't accuse.
+- At high rapport, share a secret only when the question feels natural for the topic at hand."""
 
     def _fallback_quick_responses(
         self, rapport_build: float, steer_delta: float, probe_cost: float

@@ -97,6 +97,27 @@
       "objective": "Retrieve a crate from a guarded shipping container yard.",
       "summary": "Navigate the yard, locate the container, and extract the cargo.",
       "roles_suggested": ["mastermind", "lookout"]
+    },
+    {
+      "scenario_id": "senso_ji_temple_heist",
+      "name": "Senso-ji Temple Scroll Recovery",
+      "theme": "senso_ji_temple",
+      "objective": "Recover the stolen Golden Kannon Scroll from a rival crew during a Golden Week afternoon at Tokyo's Senso-ji Temple.",
+      "summary": "Cherry blossoms, K-pop crowds, One Piece manga shops, and one very mischievous tanuki. Find the scroll, slip out through the tourists, stay lighthearted.",
+      "roles_suggested": ["grifter", "hacker", "pickpocket", "safe_cracker", "driver"],
+      "role_display_names": {
+        "grifter": "Grifter - Emi",
+        "hacker": "Hacker - Marcia",
+        "pickpocket": "Pickpocket - Sam",
+        "safe_cracker": "Safe Cracker - Lucas",
+        "driver": "Driver - Bryce"
+      },
+      "curated": {
+        "5": {
+          "file": "curated_scenarios/senso_ji_temple_heist_5p.json",
+          "roles": ["grifter", "hacker", "pickpocket", "safe_cracker", "driver"]
+        }
+      }
     }
   ]
 }

@@ -133,7 +133,11 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
         _showGenerationModal();
       } else {
         setState(() {
-          if (isImagePhase) _generationTitle = 'Creating Images';
+          if (isImagePhase) {
+            _generationTitle = 'Creating Images';
+          } else if (isPrepPhase && _generationTitle == 'Starting the Heist') {
+            _generationTitle = 'Preparing';
+          }
           final isCount = text.contains(RegExp(r'\(\d+/\d+\)'));
           if (isCount && _generationSteps.isNotEmpty) {
             _generationSteps.last = text;
@@ -196,6 +200,14 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       return;
     }
     widget.wsService.startGame(widget.scenarioId);
+    setState(() {
+      _isGenerating = true;
+      _generationTitle = 'Starting the Heist';
+      _generationSteps
+        ..clear()
+        ..add('🎯 Assembling your crew...');
+    });
+    _showGenerationModal();
   }
 
   void _onBack() {
@@ -217,18 +229,42 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
   }
 
   void _navigateToGame(Map<String, dynamic> msg) {
+    // Sync locations from server (lobby has empty location until game start)
+    final serverPlayers = msg['players'] as List<dynamic>?;
+    if (serverPlayers != null) {
+      for (final sp in serverPlayers) {
+        final m = Map<String, dynamic>.from(sp as Map);
+        final pid = m['id'] as String?;
+        final loc = m['location'] as String?;
+        if (pid == null || loc == null) continue;
+        final idx = _players.indexWhere((p) => p['id'] == pid);
+        if (idx != -1) {
+          _players[idx]['location'] = loc;
+        }
+      }
+    }
+
     final briefing = msg['briefing'] as Map<String, dynamic>?;
     final hasBriefing = briefing != null &&
         (briefing['overview'] as String? ?? '').isNotEmpty;
 
     if (hasBriefing) {
-      _showBriefingModal(briefing!, msg);
+      _showBriefingModal(briefing, msg);
     } else {
       _pushGameScreen(msg);
     }
   }
 
   void _pushGameScreen(Map<String, dynamic> msg) {
+    final rdn = msg['role_display_names'];
+    final Map<String, String> roleLabels = {};
+    if (rdn is Map) {
+      for (final e in rdn.entries) {
+        if (e.key != null && e.value != null) {
+          roleLabels[e.key.toString()] = e.value.toString();
+        }
+      }
+    }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => GameScreen(
@@ -244,6 +280,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
           locations: List<Map<String, dynamic>>.from(msg['locations'] ?? []),
           npcs: List<Map<String, dynamic>>.from(msg['npcs'] ?? []),
           startingLocation: msg['starting_location'] as String?,
+          roleDisplayNames: roleLabels,
         ),
       ),
     );
@@ -370,6 +407,10 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
   }
 
   void _openCustomRolePicker() {
+    final scenario = widget.availableScenarios.firstWhere(
+      (s) => s.scenarioId == widget.scenarioId,
+      orElse: () => widget.availableScenarios.first,
+    );
     showDialog(
       context: context,
       builder: (_) => RoleSelectionModal(
@@ -378,6 +419,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
         players: _players,
         onSelectRole: _claimRole,
         initialGender: 'female',
+        roleDisplayNames: scenario.roleDisplayNames,
       ),
     );
   }
@@ -397,19 +439,22 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       barrierDismissible: false,
       builder: (ctx) => PopScope(
         canPop: false,
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) {
-            _modalSub ??= widget.wsService.scenarioGenerating.listen((_) {
-              setModalState(() {});
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (_modalScrollController?.hasClients ?? false) {
-                  _modalScrollController!.animateTo(
-                    _modalScrollController!.position.maxScrollExtent,
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                  );
-                }
-              });
+        // StreamBuilder rebuilds the dialog whenever a new scenario_generating
+        // event arrives on the websocket. This is independent of parent setState
+        // (dialogs live in a separate overlay) and has no timing-of-subscription
+        // dependency (the main listener at initState has already updated
+        // _generationSteps by the time this rebuild runs).
+        child: StreamBuilder<Map<String, dynamic>>(
+          stream: widget.wsService.scenarioGenerating,
+          builder: (ctx, _) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (_modalScrollController?.hasClients ?? false) {
+                _modalScrollController!.animateTo(
+                  _modalScrollController!.position.maxScrollExtent,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                );
+              }
             });
             return Dialog(
               backgroundColor: AppColors.bgPrimary,
@@ -607,6 +652,20 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     );
   }
 
+  String _roleChipLabel(String roleId) {
+    final scenario = widget.availableScenarios.firstWhere(
+      (s) => s.scenarioId == widget.scenarioId,
+      orElse: () => widget.availableScenarios.first,
+    );
+    final custom = scenario.roleDisplayNames[roleId];
+    if (custom != null && custom.isNotEmpty) return custom;
+    final role = widget.availableRoles.firstWhere(
+      (r) => r.roleId == roleId,
+      orElse: () => Role(roleId: roleId, name: roleId, description: '', minigames: [], icon: '❓'),
+    );
+    return role.name;
+  }
+
   Widget _buildQuickCard(Map<String, dynamic> qs) {
     final roles = List<String>.from(qs['roles'] ?? []);
 
@@ -692,10 +751,10 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              role.name,
+              _roleChipLabel(roleId),
               style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
               textAlign: TextAlign.center,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 4),
@@ -755,12 +814,45 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
                   ),
                 ],
               ),
+              if (_myRole != null) ...[
+                SizedBox(height: AppDimensions.spaceMD),
+                Text(
+                  'YOUR ROLE',
+                  style: TextStyle(
+                    color: AppColors.textTertiary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppDimensions.spaceMD,
+                    vertical: AppDimensions.spaceSM,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentPrimary.withAlpha(26),
+                    borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
+                    border: Border.all(color: AppColors.accentPrimary.withAlpha(100)),
+                  ),
+                  child: Text(
+                    _roleChipLabel(_myRole!),
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
               SizedBox(height: AppDimensions.spaceMD),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: _openCustomRolePicker,
-                  icon: const Icon(Icons.person_add, size: 18),
+                  icon: Icon(_myRole != null ? Icons.swap_horiz : Icons.person_add, size: 18),
                   label: Text(_myRole != null ? 'Change Role' : 'Choose Your Role'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.accentPrimary,

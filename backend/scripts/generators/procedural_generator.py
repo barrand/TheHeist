@@ -66,6 +66,8 @@ class NPCInfoItem:
     confidence: str  # "HIGH", "MEDIUM", "LOW"
     description: str
     secret_value: Optional[str] = None
+    verification_keywords: List[str] = field(default_factory=list)
+    trigger_questions: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -74,6 +76,8 @@ class NPCAction:
     confidence: str  # "HIGH", "MEDIUM", "LOW", "VERY HIGH"
     description: str
     secret_value: Optional[str] = None
+    verification_keywords: List[str] = field(default_factory=list)
+    trigger_questions: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -81,6 +85,9 @@ class NPCCoverOption:
     cover_id: str
     description: str
     npc_reaction: str = ""
+    suspicion_level: int = 2  # 0 = trusts cover, 5 = immediately suspicious
+    strengths: List[str] = field(default_factory=list)
+    red_flags: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -123,6 +130,7 @@ class Task:
     npc_name: Optional[str] = None
     npc_personality: Optional[str] = None
     target_outcomes: List[str] = field(default_factory=list)
+    conversation_type: Optional[str] = None  # "extraction" | "persuasion" | "diversion"
     search_items: List[str] = field(default_factory=list)
     handoff_item: Optional[str] = None
     handoff_to_role: Optional[str] = None
@@ -2076,16 +2084,26 @@ RULES:
 - `information_known`: Real, specific facts this NPC knows about the heist target. Each must have a
   named snake_case `id` that tasks can reference as a target outcome or prerequisite.
   Include 1-3 HIGH/MEDIUM/LOW items. Make the descriptions concrete (names, locations, times, codes).
-  CRITICAL: Each item MUST include a `secret_value` — the EXACT concrete data the NPC would reveal
-  (e.g., specific codes like "7-4-9-2", frequencies like "2.5 kHz, 7.8 kHz, 11.2 kHz",
-  names like "Marco Bianchi", times like "10:45 PM", locations like "behind the third painting").
-  The `description` says WHAT the NPC knows; the `secret_value` is the ACTUAL answer.
-- `actions_available`: What can players convince this NPC to DO? Each has a named snake_case `id`
-  players unlock by talking to them. 0-2 items. If none, return empty array.
-  Each action MUST include a `secret_value` describing the specific commitment
-  (e.g., "Will disable east wing cameras at 10:45 PM for exactly 3 minutes").
-- `cover_options`: Exactly 3 player cover identities. Each has a `cover_id`, a one-sentence cover
-  identity the player uses, and an `npc_reaction` note on how the NPC behaves differently.
+  CRITICAL: Each item MUST include:
+    - `secret_value`: EXACT concrete data the NPC would reveal (e.g., "7-4-9-2", "2.5 kHz", "Marco Bianchi", "10:45 PM").
+    - `verification_keywords`: 2-4 SHORT tokens that MUST appear in the NPC's response for it to count
+      as a reveal. Choose distinctive, hard-to-paraphrase words (numbers, proper nouns, specific terms).
+      Example: for secret "Password is 'Chronos2024!'" → ["chronos2024", "password"].
+    - `trigger_questions`: 2-3 short example questions that should qualify as "directly asked" about
+      this topic. Example: ["What's the password?", "How do I log in?", "Is there a code?"].
+- `actions_available`: What can players convince this NPC to DO? Each has a named snake_case `id`.
+  0-2 items. If none, return empty array. Each action MUST include:
+    - `secret_value`: Specific commitment (e.g., "Will disable east wing cameras at 10:45 PM for 3 minutes").
+    - `verification_keywords`: 2-4 tokens the NPC must say when agreeing (e.g., ["10:45", "cameras", "east"]).
+    - `trigger_questions`: 2-3 example asks (e.g., ["Can you cover for me?", "Will you kill the cameras?"]).
+- `cover_options`: Exactly 3 player cover identities. Each has:
+    - `cover_id`: short label.
+    - `description`: one-sentence cover the player uses.
+    - `npc_reaction`: short pacing hint (do not address the player in 2nd person).
+    - `suspicion_level`: integer 0-5. 0 = NPC fully trusts this cover. 5 = instantly suspicious.
+      At least ONE cover should be 0-1 (clearly best), one should be 2-3 (workable), one should be 3-5 (risky).
+    - `strengths`: 2-3 topics this cover makes NATURAL to ask about without raising flags.
+    - `red_flags`: 2-3 topics that would immediately BLOW this cover if the player asked about them.
 
 NPCS TO PROFILE:
 {json.dumps(npcs_ctx, indent=2)}
@@ -2107,13 +2125,13 @@ Return ONLY this JSON (no markdown):
       "relationships": "...",
       "story_context": "...",
       "information_known": [
-        {{"id": "snake_case_outcome_id", "confidence": "HIGH", "description": "What the NPC knows about...", "secret_value": "The exact code/frequency/name/time"}}
+        {{"id": "snake_case_outcome_id", "confidence": "HIGH", "description": "What the NPC knows about...", "secret_value": "The exact code/frequency/name/time", "verification_keywords": ["token1", "token2"], "trigger_questions": ["Example player question?", "Another natural ask?"]}}
       ],
       "actions_available": [
-        {{"id": "snake_case_action_id", "confidence": "HIGH", "description": "What they do when convinced...", "secret_value": "Specific commitment details"}}
+        {{"id": "snake_case_action_id", "confidence": "HIGH", "description": "What they do when convinced...", "secret_value": "Specific commitment details", "verification_keywords": ["token1", "token2"], "trigger_questions": ["Can you...?", "Would you...?"]}}
       ],
       "cover_options": [
-        {{"cover_id": "label", "description": "Player's cover identity sentence", "npc_reaction": "How NPC responds"}}
+        {{"cover_id": "label", "description": "Player's cover identity sentence", "npc_reaction": "Short pacing hint", "suspicion_level": 2, "strengths": ["topic1", "topic2"], "red_flags": ["topic1", "topic2"]}}
       ]
     }}
   ]
@@ -2172,6 +2190,8 @@ Return ONLY this JSON (no markdown):
                     confidence=info.get("confidence", "MEDIUM"),
                     description=info.get("description", ""),
                     secret_value=info.get("secret_value"),
+                    verification_keywords=info.get("verification_keywords") or [],
+                    trigger_questions=info.get("trigger_questions") or [],
                 )
                 for info in enriched.get("information_known", [])
             ]
@@ -2181,6 +2201,8 @@ Return ONLY this JSON (no markdown):
                     confidence=action.get("confidence", "MEDIUM"),
                     description=action.get("description", ""),
                     secret_value=action.get("secret_value"),
+                    verification_keywords=action.get("verification_keywords") or [],
+                    trigger_questions=action.get("trigger_questions") or [],
                 )
                 for action in enriched.get("actions_available", [])
             ]
@@ -2189,6 +2211,9 @@ Return ONLY this JSON (no markdown):
                     cover_id=cover.get("cover_id", f"cover_{i}"),
                     description=cover.get("description", ""),
                     npc_reaction=cover.get("npc_reaction", ""),
+                    suspicion_level=int(cover.get("suspicion_level", 2)),
+                    strengths=cover.get("strengths") or [],
+                    red_flags=cover.get("red_flags") or [],
                 )
                 for i, cover in enumerate(enriched.get("cover_options", []))
             ]
@@ -2196,14 +2221,29 @@ Return ONLY this JSON (no markdown):
             # Re-wire npc_llm tasks to use enriched outcome IDs.
             # Each task gets exactly ONE outcome so conversations are focused.
             if npc.information_known:
-                real_ids = [i.info_id for i in npc.information_known if i.info_id]
-                real_ids += [a.action_id for a in npc.actions_available if a.action_id]
+                info_ids = {i.info_id for i in npc.information_known if i.info_id}
+                action_ids = {a.action_id for a in npc.actions_available if a.action_id}
+                real_ids = list(info_ids) + list(action_ids)
                 if real_ids:
                     npc_tasks = [t for t in graph.tasks if t.type == "npc_llm" and t.npc_id == npc.id]
+                    diversion_kw = {"divert", "divers", "distract", "draw away", "commotion", "lure", "scene"}
                     for i, task in enumerate(npc_tasks):
                         # Round-robin: each task gets one unique outcome
                         outcome_idx = i % len(real_ids)
-                        task.target_outcomes = [real_ids[outcome_idx]]
+                        outcome_id = real_ids[outcome_idx]
+                        task.target_outcomes = [outcome_id]
+
+                        # Tag conversation_type based on outcome class + task description
+                        desc_lower = (task.description or "").lower()
+                        detail_lower = (task.detail_description or "").lower()
+                        combined = desc_lower + " " + detail_lower
+                        if outcome_id in action_ids:
+                            if any(kw in combined for kw in diversion_kw):
+                                task.conversation_type = "diversion"
+                            else:
+                                task.conversation_type = "persuasion"
+                        else:
+                            task.conversation_type = "extraction"
 
         logger.info(f"[enrichment] Enriched {len(npc_map)} NPCs with full profiles")
         enriched_names = [npc.name for npc in graph.npcs if npc.name != npc.id]

@@ -135,49 +135,55 @@ class _LandingPageState extends State<LandingPage> {
     final controller = TextEditingController(
       text: AppConfig.debugMode ? AppConfig.debugMastermindName : '',
     );
-    
+
     return showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.bgSecondary,
-        title: Text(
-          title,
-          style: TextStyle(color: AppColors.textPrimary),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Enter your name:',
-              style: TextStyle(color: AppColors.textSecondary),
+      builder: (dialogContext) {
+        void submitName() {
+          final name = controller.text.trim();
+          if (name.isNotEmpty) {
+            Navigator.pop(dialogContext, name);
+          }
+        }
+
+        return AlertDialog(
+          backgroundColor: AppColors.bgSecondary,
+          title: Text(
+            title,
+            style: TextStyle(color: AppColors.textPrimary),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Enter your name:',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+              SizedBox(height: AppDimensions.spaceMD),
+              HeistTextField(
+                controller: controller,
+                hintText: 'Your Name',
+                maxLines: 1,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => submitName(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
             ),
-            SizedBox(height: AppDimensions.spaceMD),
-            HeistTextField(
-              controller: controller,
-              hintText: 'Your Name',
-              maxLines: 1,
+            ElevatedButton(
+              onPressed: submitName,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accentPrimary,
+              ),
+              child: Text('Continue', style: TextStyle(color: AppColors.textPrimary)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isNotEmpty) {
-                Navigator.pop(context, name);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.accentPrimary,
-            ),
-            child: Text('Continue', style: TextStyle(color: AppColors.textPrimary)),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -213,6 +219,7 @@ class _LandingPageState extends State<LandingPage> {
                 maxLines: 1,
                 textCapitalization: TextCapitalization.characters,
                 textInputAction: TextInputAction.next,
+                onSubmitted: (_) => submitJoin(),
               ),
               SizedBox(height: AppDimensions.spaceMD),
               HeistTextField(

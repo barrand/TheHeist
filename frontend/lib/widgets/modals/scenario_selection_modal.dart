@@ -199,7 +199,7 @@ class ScenarioSelectionModal extends StatelessWidget {
                                                 ),
                                               ),
                                               child: Text(
-                                                role.name,
+                                                scenario.roleDisplayNames[roleId] ?? role.name,
                                                 style: TextStyle(
                                                   color: AppColors.accentPrimary,
                                                   fontSize: 11,

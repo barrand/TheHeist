@@ -28,7 +28,9 @@ class GameScreen extends StatefulWidget {
   final List<Map<String, dynamic>>? locations;
   final List<Map<String, dynamic>>? npcs;
   final String? startingLocation;
-  
+  /// Scenario-specific role labels (`role_id` → display string); logic still uses canonical ids.
+  final Map<String, String> roleDisplayNames;
+
   const GameScreen({
     super.key,
     required this.wsService,
@@ -43,6 +45,7 @@ class GameScreen extends StatefulWidget {
     this.locations,
     this.npcs,
     this.startingLocation,
+    this.roleDisplayNames = const {},
   });
   
   @override
@@ -57,7 +60,7 @@ class _GameScreenState extends State<GameScreen> {
   String? _gameResult;
   String? _gameSummary;
   bool _allTasksComplete = false;
-  String _currentLocation = 'Crew Hideout'; // Overwritten in initState from startingLocation
+  String _currentLocation = ''; // Set from startingLocation + locations on game start
   bool _showCompletedTasks = false;
   
   // Track all players, NPCs, and locations
@@ -65,6 +68,7 @@ class _GameScreenState extends State<GameScreen> {
   List<Map<String, dynamic>> _npcs = [];
   List<Map<String, dynamic>> _allLocations = [];
   String? _myPlayerId;
+  Map<String, String> _roleDisplayNames = {};
 
   // Narrative overlay state
   String? _narrativeBeatText;
@@ -102,6 +106,27 @@ class _GameScreenState extends State<GameScreen> {
     );
     return (loc['id'] as String?) ?? nameOrId.toLowerCase().replaceAll(' ', '_');
   }
+
+  /// True when this player has an [npc_llm] task for [npcId] that is ready to
+  /// complete (unlocked / in progress). Used to badge NPC chat vs flavor-only.
+  bool _npcChatAdvancesObjective(String npcId) {
+    if (npcId.isEmpty) return false;
+    for (final task in _myTasks) {
+      if (task['type'] != 'npc_llm') continue;
+      if (task['npc_id'] != npcId) continue;
+      final status = task['status'] as String? ?? 'locked';
+      if (status == 'completed') continue;
+      if (status == 'available' || status == 'in_progress') return true;
+    }
+    return false;
+  }
+
+  /// Whether [task] should supply outcomes / mission brief to NPC chat.
+  bool _taskSuppliesNpcChatContext(Map<String, dynamic> task) {
+    final status = task['status'] as String? ?? 'locked';
+    if (status == 'completed' || status == 'locked') return false;
+    return status == 'available' || status == 'in_progress';
+  }
   
   // Inventory tracking
   final List<Item> _myInventory = [];
@@ -110,7 +135,8 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     _myTasks = widget.yourTasks.map((t) => Map<String, dynamic>.from(t)).toList();
-    
+    _roleDisplayNames = Map<String, String>.from(widget.roleDisplayNames);
+
     // Initialize with passed-in data
     if (widget.allPlayers != null) {
       _allPlayers = widget.allPlayers!.map((p) => Map<String, dynamic>.from(p)).toList();
@@ -119,12 +145,15 @@ class _GameScreenState extends State<GameScreen> {
       _myPlayerId = widget.myPlayerId;
     }
     if (widget.startingLocation != null && widget.startingLocation!.isNotEmpty) {
-      // startingLocation is an id (e.g. "gala_atrium"); resolve to display name
+      // startingLocation is an id; resolve to display name
       final startLoc = _allLocations.firstWhere(
         (l) => l['id'] == widget.startingLocation,
         orElse: () => <String, dynamic>{},
       );
       _currentLocation = (startLoc['name'] as String?) ?? widget.startingLocation!;
+    } else if (widget.locations != null && widget.locations!.isNotEmpty) {
+      _currentLocation =
+          widget.locations!.first['name'] as String? ?? '';
     }
     if (widget.locations != null) {
       _allLocations = widget.locations!.map((l) => Map<String, dynamic>.from(l)).toList();
@@ -300,6 +329,14 @@ class _GameScreenState extends State<GameScreen> {
               debugPrint('   Location: ${loc['name']}');
             }
           }
+          final rdn = message['role_display_names'];
+          if (rdn is Map) {
+            _roleDisplayNames = {
+              for (final e in rdn.entries)
+                if (e.key != null && e.value != null)
+                  e.key.toString(): e.value.toString(),
+            };
+          }
         });
       }
     });
@@ -327,15 +364,17 @@ class _GameScreenState extends State<GameScreen> {
     final npcId = npcData['id'] ?? '';
     final targetOutcomes = <String>[];
     String missionBrief = '';
+    String? conversationType;
     for (final task in _myTasks) {
-      if (task['status'] == 'completed') continue;
+      if (!_taskSuppliesNpcChatContext(task)) continue;
       final taskNpcId = task['npc_id'] as String?;
       if (taskNpcId == npcId) {
         final outcomes = task['target_outcomes'] as List<dynamic>? ?? [];
         targetOutcomes.addAll(outcomes.cast<String>());
-        // Use the first matching task's description as the mission brief
+        // Use the first matching task's description + type as the mission context
         if (missionBrief.isEmpty) {
           missionBrief = task['description'] as String? ?? '';
+          conversationType = task['conversation_type'] as String?;
         }
       }
     }
@@ -373,6 +412,7 @@ class _GameScreenState extends State<GameScreen> {
           playerId: _myPlayerId,
           targetOutcomes: targetOutcomes,
           missionBrief: missionBrief,
+          conversationType: conversationType,
         ),
       ),
     );
@@ -456,7 +496,9 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   String _formatRoleName(String role) {
-    // Convert snake_case to Title Case
+    final custom = _roleDisplayNames[role];
+    if (custom != null && custom.isNotEmpty) return custom;
+    if (role.isEmpty) return role;
     return role.split('_').map((word) {
       return word[0].toUpperCase() + word.substring(1);
     }).join(' ');
@@ -873,8 +915,10 @@ class _GameScreenState extends State<GameScreen> {
   
   Widget _buildWhosHere() {
     // Get players at current location (excluding self)
-    final playersHere = _allPlayers.where((player) => 
-      player['location'] == _currentLocationId && player['id'] != _myPlayerId
+    final here = _currentLocationId.toLowerCase();
+    final playersHere = _allPlayers.where((player) =>
+      (player['location'] as String? ?? '').toLowerCase() == here &&
+      player['id'] != _myPlayerId
     ).toList();
     
     // Get NPCs at current location — NPC locations use IDs, not display names
@@ -951,6 +995,7 @@ class _GameScreenState extends State<GameScreen> {
           final name = npc['name'] ?? 'Unknown';
           final role = npc['role'] ?? '';
           final npcId = npc['id'] ?? '';
+          final advancesObjective = _npcChatAdvancesObjective(npcId);
           
           return Container(
             margin: EdgeInsets.only(bottom: AppDimensions.spaceXS),
@@ -961,7 +1006,12 @@ class _GameScreenState extends State<GameScreen> {
             decoration: BoxDecoration(
               color: AppColors.bgSecondary,
               borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
-              border: Border.all(color: AppColors.borderSubtle, width: 1),
+              border: Border.all(
+                color: advancesObjective
+                    ? AppColors.accentPrimary.withValues(alpha: 0.45)
+                    : AppColors.borderSubtle,
+                width: advancesObjective ? 1.5 : 1,
+              ),
             ),
             child: Row(
               children: [
@@ -971,13 +1021,31 @@ class _GameScreenState extends State<GameScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        name,
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          if (advancesObjective) ...[
+                            SizedBox(width: AppDimensions.spaceXS),
+                            Tooltip(
+                              message:
+                                  'This chat advances one of your active objectives',
+                              child: Icon(
+                                Icons.task_alt,
+                                size: 18,
+                                color: AppColors.accentPrimary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       if (role.isNotEmpty)
                         Text(
@@ -994,7 +1062,7 @@ class _GameScreenState extends State<GameScreen> {
                 ElevatedButton.icon(
                   onPressed: () => _startNpcConversation(npc),
                   icon: Icon(Icons.chat_bubble_outline, size: 16),
-                  label: Text('Chat'),
+                  label: Text(advancesObjective ? 'Objective' : 'Chat'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.accentPrimary,
                     foregroundColor: Colors.white,
@@ -2132,8 +2200,10 @@ class _GameScreenState extends State<GameScreen> {
   // Show transfer dialog
   void _showTransferDialog(Item item) {
     // Get players in same location
+    final here = _currentLocationId.toLowerCase();
     final playersHere = _allPlayers.where((p) {
-      return p['id'] != _myPlayerId && p['location'] == _currentLocationId;
+      final ploc = (p['location'] as String? ?? '').toLowerCase();
+      return p['id'] != _myPlayerId && ploc == here;
     }).toList();
     
     if (playersHere.isEmpty) {

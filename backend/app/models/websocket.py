@@ -116,6 +116,14 @@ class GameStartedMessage(BaseModel):
     locations: List[Dict] = Field(default_factory=list, description="All locations in the scenario")
     starting_location: str = Field(..., description="Player's starting location")
     briefing: Dict = Field(default_factory=dict, description="Team briefing with overview and role_briefings")
+    players: List[Dict] = Field(
+        default_factory=list,
+        description="All room players with server-authoritative location (required for co-location UI)",
+    )
+    role_display_names: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Optional scenario-specific role labels for UI (canonical role_id unchanged)",
+    )
 
 
 class TaskUnlockedMessage(BaseModel):

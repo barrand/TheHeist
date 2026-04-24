@@ -33,7 +33,10 @@ class Player(BaseModel):
     role: Optional[str] = Field(None, description="Selected role (mastermind, hacker, etc.)")
     difficulty: str = Field(default="easy", description="Player difficulty: easy, medium, hard")
     connected: bool = Field(default=True, description="Is player currently connected")
-    location: str = Field(default="Crew Hideout", description="Current location in game")
+    location: str = Field(
+        default="",
+        description="Scenario location id; empty until game starts (no lobby placeholder location)",
+    )
     inventory: List[Item] = Field(default_factory=list, description="Items player is carrying")
     joined_at: datetime = Field(default_factory=datetime.utcnow, description="When player joined")
 

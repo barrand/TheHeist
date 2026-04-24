@@ -49,6 +49,7 @@ class TestNPCInfo(BaseModel):
     cover_options: List[dict]
     target_outcomes: List[str] = Field(default_factory=list)
     task_description: str = ""
+    conversation_type: Optional[str] = None
 
 class TestSetupResponse(BaseModel):
     room_code: str
@@ -133,12 +134,14 @@ async def setup_test_conversation(
         # Find tasks that target this NPC
         outcome_set: set = set()
         task_desc = ""
+        conv_type: Optional[str] = None
         for task in game_state.tasks.values():
             if getattr(task, "npc_id", None) == npc.id:
                 for o in (task.target_outcomes or []):
                     outcome_set.add(o)
                 if not task_desc:
                     task_desc = task.description
+                    conv_type = getattr(task, "conversation_type", None)
         target_outcomes = sorted(outcome_set)
 
         npcs.append(TestNPCInfo(
@@ -150,6 +153,7 @@ async def setup_test_conversation(
             cover_options=[c.model_dump() for c in npc.cover_options],
             target_outcomes=target_outcomes,
             task_description=task_desc,
+            conversation_type=conv_type,
         ))
 
     logger.info(f"🧪 Test session created: room={room_code} player={player_id} scenario={scenario_id} npcs={[n.name for n in npcs]}")
@@ -202,6 +206,7 @@ async def start_conversation(request: StartConversationRequest) -> StartConversa
             game_state=game_state,
             target_outcomes=request.target_outcomes,
             task_description=request.task_description,
+            conversation_type=request.conversation_type,
         )
         
         # Build objectives for frontend - only the outcomes the player's task needs

@@ -52,8 +52,9 @@ class BackendService {
     required String playerId,
     List<String> targetOutcomes = const [],
     String taskDescription = '',
+    String? conversationType,
   }) async {
-    print('💬 BackendService: Starting conversation with $npcId as $coverId (outcomes: $targetOutcomes)');
+    print('💬 BackendService: Starting conversation with $npcId as $coverId (outcomes: $targetOutcomes, type: $conversationType)');
     
     try {
       final url = Uri.parse('$_baseUrl/api/npc/start-conversation');
@@ -68,6 +69,7 @@ class BackendService {
           'player_id': playerId,
           'target_outcomes': targetOutcomes,
           'task_description': taskDescription,
+          if (conversationType != null) 'conversation_type': conversationType,
         }),
       );
       
