@@ -7,6 +7,7 @@ import 'package:the_heist/models/role.dart';
 import 'package:the_heist/models/scenario.dart';
 import 'package:the_heist/services/backend_service.dart';
 import 'package:the_heist/services/websocket_service.dart';
+import 'package:the_heist/widgets/common/connection_status_banner.dart';
 import 'package:the_heist/widgets/common/heist_primary_button.dart';
 import 'package:the_heist/widgets/common/top_toast.dart';
 import 'package:the_heist/widgets/modals/role_selection_modal.dart';
@@ -94,6 +95,47 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
   }
 
   void _setupListeners() {
+    // Seed from the WS service's last-known room_state (it may have landed
+    // before this screen mounted, e.g. on a refresh-rejoin).
+    final latest = widget.wsService.latestRoomState;
+    if (latest != null) {
+      _mergeRoomState(latest);
+    }
+
+    // Full room state: authoritative — merge while preserving local role-in-flight
+    _subs.add(widget.wsService.roomState.listen((msg) {
+      _mergeRoomState(msg);
+    }));
+
+    // New players arriving after we mounted — append with dedup-by-id so we
+    // never double-count if a room_state and player_joined race.
+    _subs.add(widget.wsService.playerJoined.listen((msg) {
+      final player = msg['player'] as Map<String, dynamic>?;
+      if (player == null) return;
+      setState(() {
+        _players.removeWhere((p) => p['id'] == player['id']);
+        _players.add(player);
+      });
+    }));
+
+    // Mark player as dropped after backend grace expires. Do NOT remove from
+    // the list — they can still rejoin. Just flip a flag for the UI badge.
+    _subs.add(widget.wsService.playerDisconnected.listen((msg) {
+      final pid = msg['player_id'];
+      setState(() {
+        final idx = _players.indexWhere((p) => p['id'] == pid);
+        if (idx != -1) _players[idx]['connected'] = false;
+      });
+    }));
+
+    _subs.add(widget.wsService.playerReconnected.listen((msg) {
+      final pid = msg['player_id'];
+      setState(() {
+        final idx = _players.indexWhere((p) => p['id'] == pid);
+        if (idx != -1) _players[idx]['connected'] = true;
+      });
+    }));
+
     _subs.add(widget.wsService.roleSelected.listen((msg) {
       setState(() {
         final pid = msg['player_id'];
@@ -160,6 +202,39 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     _subs.add(widget.wsService.errors.listen((msg) {
       showTopToast(context, msg['message'] ?? 'Error', color: AppColors.danger);
     }));
+  }
+
+  /// Merge an incoming room_state with our local view. The server is the
+  /// source of truth for {id, name, connected}; we preserve our own
+  /// in-flight role choice only if the server hasn't recorded one yet
+  /// (covers the "just clicked claim, waiting for role_selected echo").
+  void _mergeRoomState(Map<String, dynamic> message) {
+    final incoming = List<Map<String, dynamic>>.from(message['players'] ?? []);
+    if (incoming.isEmpty && _players.isNotEmpty) return;
+
+    setState(() {
+      _players = incoming;
+
+      // Update our identity (harmless if unchanged)
+      _myPlayerId = message['your_player_id'] ?? _myPlayerId;
+      final isHostValue = message['is_host'];
+      if (isHostValue != null) {
+        _isHost = isHostValue == true || isHostValue == 'true' || isHostValue == 1;
+      }
+
+      // Re-derive my role from the authoritative player list
+      if (_myPlayerId != null) {
+        final me = _players.firstWhere(
+          (p) => p['id'] == _myPlayerId,
+          orElse: () => const {},
+        );
+        final serverRole = me['role'];
+        if (serverRole is String && serverRole.isNotEmpty) {
+          _myRole = serverRole;
+          _myDifficulty = me['difficulty'] as String? ?? _myDifficulty;
+        }
+      }
+    });
   }
 
   Future<void> _loadQuickScenarios() async {
@@ -544,39 +619,38 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
             : null,
         automaticallyImplyLeading: false,
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: EdgeInsets.all(AppDimensions.space2XL),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Scenario header
-                _buildScenarioHeader(scenario),
-                SizedBox(height: AppDimensions.space2XL),
-
-                // Quick Start section
-                if (!_quickLoading && _quickScenarios.isNotEmpty) ...[
-                  _buildQuickStartSection(),
-                  SizedBox(height: AppDimensions.space2XL),
-                ],
-
-                // Custom section
-                _buildCustomSection(),
-                SizedBox(height: AppDimensions.space2XL),
-
-                // Difficulty (after claiming a role)
-                if (_myRole != null) ...[
-                  _buildDifficultySelector(),
-                  SizedBox(height: AppDimensions.space2XL),
-                ],
-
-                // Status + Start
-                _buildStatusAndStart(allHaveRoles, playersWithoutRoles),
-              ],
+      body: Column(
+        children: [
+          ConnectionStatusBanner(wsService: widget.wsService),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: EdgeInsets.all(AppDimensions.space2XL),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildScenarioHeader(scenario),
+                      SizedBox(height: AppDimensions.space2XL),
+                      if (!_quickLoading && _quickScenarios.isNotEmpty) ...[
+                        _buildQuickStartSection(),
+                        SizedBox(height: AppDimensions.space2XL),
+                      ],
+                      _buildCustomSection(),
+                      SizedBox(height: AppDimensions.space2XL),
+                      if (_myRole != null) ...[
+                        _buildDifficultySelector(),
+                        SizedBox(height: AppDimensions.space2XL),
+                      ],
+                      _buildStatusAndStart(allHaveRoles, playersWithoutRoles),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

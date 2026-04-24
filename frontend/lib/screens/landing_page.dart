@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../core/app_config.dart';
+import '../core/session.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_dimensions.dart';
 import '../widgets/common/heist_primary_button.dart';
@@ -8,7 +10,6 @@ import '../widgets/common/heist_text_field.dart';
 import '../services/room_service.dart';
 import '../services/websocket_service.dart';
 import '../widgets/common/top_toast.dart';
-import 'room_lobby_screen.dart';
 import 'minigames/minigame_hub_screen.dart';
 import 'npc_test_screen.dart';
 
@@ -25,59 +26,59 @@ class _LandingPageState extends State<LandingPage> {
   final RoomService _roomService = RoomService();
   bool _isLoading = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Clear any stale session when returning to landing so a duplicate-name
+    // test on the same laptop starts fresh. Router-driven deep links are
+    // unaffected because the router reads prefs directly on /room/:code.
+    AppSession.clear();
+  }
+
   Future<void> _onCreateRoom(BuildContext context) async {
-    // Show dialog to enter name
     final name = await _showNameDialog(context, 'Create Room');
     if (name == null || name.isEmpty) return;
 
     setState(() => _isLoading = true);
 
     try {
-      // Create room via REST API
       final roomData = await _roomService.createRoom(name);
-      final roomCode = roomData['room_code'];
-      final playerId = roomData['player_id'];
+      final roomCode = roomData['room_code'] as String;
+      final playerId = roomData['player_id'] as String;
 
-      // Connect to WebSocket
+      // Set up the shared session BEFORE navigating so the router's
+      // RoomBootstrap uses our existing WebSocket and skips the name prompt.
       final wsService = WebSocketService();
-      await wsService.connect(roomCode, name);
+      AppSession.ws = wsService;
+      AppSession.playerName = name;
 
-      // CRITICAL: Wait for room_state message before navigating
-      // This ensures _isHost is properly set
+      // Pass the server-issued player_id so the WS join is authoritative from
+      // the first frame (no name-matching race possible).
+      await wsService.connect(roomCode, name, initialPlayerId: playerId);
+
       debugPrint('⏳ Waiting for room_state message...');
       await wsService.roomState.first.timeout(
-        Duration(seconds: 5),
+        const Duration(seconds: 5),
         onTimeout: () {
           debugPrint('⚠️ Timeout waiting for room_state');
-          return {};
+          return <String, dynamic>{};
         },
       );
       debugPrint('✅ Received room_state, navigating to lobby');
 
-      // Navigate to lobby (gender selected in role modal)
       if (context.mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => RoomLobbyScreen(
-              roomCode: roomCode,
-              playerName: name,
-              wsService: wsService,
-            ),
-          ),
-        );
+        context.go('/room/$roomCode');
       }
     } catch (e) {
       if (context.mounted) {
         _showError(context, 'Failed to create room: $e');
       }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _onJoinRoom(BuildContext context) async {
-    // Show dialog to enter room code and name
     final result = await _showJoinDialog(context);
     if (result == null) return;
 
@@ -87,47 +88,55 @@ class _LandingPageState extends State<LandingPage> {
     setState(() => _isLoading = true);
 
     try {
-      // Check if room exists and is joinable
-      final canJoin = await _roomService.canJoinRoom(roomCode);
-      if (!canJoin) {
-        throw Exception('Room not found or already started');
+      // Ask backend: is this room accepting joins (or, if it already started,
+      // is it at least rejoinable)?
+      final roomInfo = await _roomService.getRoomInfo(roomCode);
+      final canEnter =
+          roomInfo['is_joinable'] == true || roomInfo['is_rejoinable'] == true;
+      if (!canEnter) {
+        throw Exception('This room has ended or is no longer available.');
       }
 
-      // Connect to WebSocket
       final wsService = WebSocketService();
+      AppSession.ws = wsService;
+      AppSession.playerName = name;
+
       await wsService.connect(roomCode, name);
 
-      // CRITICAL: Wait for room_state message before navigating
-      // This ensures _isHost is properly set
-      debugPrint('⏳ Waiting for room_state message...');
-      await wsService.roomState.first.timeout(
-        Duration(seconds: 5),
-        onTimeout: () {
-          debugPrint('⚠️ Timeout waiting for room_state');
-          return {};
-        },
+      // Race room_state vs error — the server will send `name_taken` quickly
+      // if the name clashes with a currently-connected player.
+      final roomStateFuture = wsService.roomState.first.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => <String, dynamic>{},
       );
-      debugPrint('✅ Received room_state, navigating to lobby');
+      final errorFuture = wsService.errors.first.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => <String, dynamic>{},
+      );
+      final winner = await Future.any<Map<String, dynamic>>(
+        [roomStateFuture, errorFuture],
+      );
 
-      // Navigate to lobby (gender selected in role modal)
+      if (winner['type'] == 'error') {
+        await AppSession.clear();
+        if (context.mounted) {
+          _showError(
+            context,
+            winner['message'] as String? ?? 'Could not join room.',
+          );
+        }
+        return;
+      }
+
       if (context.mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => RoomLobbyScreen(
-              roomCode: roomCode,
-              playerName: name,
-              wsService: wsService,
-            ),
-          ),
-        );
+        context.go('/room/$roomCode');
       }
     } catch (e) {
       if (context.mounted) {
         _showError(context, 'Failed to join room: $e');
       }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -192,7 +201,7 @@ class _LandingPageState extends State<LandingPage> {
     final nameController = TextEditingController(
       text: AppConfig.debugMode ? AppConfig.debugSafeCrackerName : '',
     );
-    
+
     return showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) {
@@ -254,7 +263,6 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   void _onHowToPlay(BuildContext context) {
-    // TODO: Show How to Play modal
     debugPrint('How to Play tapped');
   }
 
@@ -289,8 +297,7 @@ class _LandingPageState extends State<LandingPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Spacer(flex: 2),
-              
-              // App Title
+
               Text(
                 'THE HEIST 🎭',
                 textAlign: TextAlign.center,
@@ -301,10 +308,9 @@ class _LandingPageState extends State<LandingPage> {
                   letterSpacing: 2,
                 ),
               ),
-              
+
               SizedBox(height: AppDimensions.spaceMD),
-              
-              // Tagline
+
               Text(
                 'Collaborative Heist Game',
                 textAlign: TextAlign.center,
@@ -314,28 +320,25 @@ class _LandingPageState extends State<LandingPage> {
                   letterSpacing: 0.5,
                 ),
               ),
-              
+
               SizedBox(height: AppDimensions.space3XL),
-              
-              // Create Room Button
+
               HeistPrimaryButton(
                 text: 'CREATE ROOM',
                 icon: Icons.add_circle_outline,
                 onPressed: () => _onCreateRoom(context),
               ),
-              
+
               SizedBox(height: AppDimensions.spaceLG),
-              
-              // Join Room Button
+
               HeistSecondaryButton(
                 text: 'JOIN ROOM',
                 icon: Icons.login,
                 onPressed: () => _onJoinRoom(context),
               ),
-              
+
               Spacer(flex: 3),
-              
-              // How to Play Link
+
               TextButton(
                 onPressed: () => _onHowToPlay(context),
                 child: Row(
@@ -357,10 +360,9 @@ class _LandingPageState extends State<LandingPage> {
                   ],
                 ),
               ),
-              
+
               SizedBox(height: AppDimensions.spaceSM),
-              
-              // Version number
+
               Text(
                 'v0.1.0',
                 textAlign: TextAlign.center,
@@ -369,9 +371,9 @@ class _LandingPageState extends State<LandingPage> {
                   color: AppColors.textTertiary,
                 ),
               ),
-              
+
               SizedBox(height: AppDimensions.spaceLG),
-              
+
               TextButton.icon(
                 onPressed: () => Navigator.push(
                   context,

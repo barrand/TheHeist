@@ -37,7 +37,14 @@ class RoomInfoResponse(BaseModel):
     player_count: int
     status: str
     scenario: Optional[str]
-    is_joinable: bool
+    is_joinable: bool = Field(..., description="New players can still join (LOBBY only)")
+    is_rejoinable: bool = Field(
+        ...,
+        description=(
+            "Existing players can reconnect (any non-terminal status). "
+            "Used by refresh-to-rejoin and URL-based deep links."
+        ),
+    )
 
 
 @router.post("/create", response_model=CreateRoomResponse)
@@ -139,7 +146,8 @@ async def get_room_info(room_code: str):
         player_count=room.get_player_count(),
         status=room.status.value,
         scenario=room.scenario,
-        is_joinable=room.status == RoomStatus.LOBBY and room.get_player_count() < 12
+        is_joinable=room.status == RoomStatus.LOBBY and room.get_player_count() < 12,
+        is_rejoinable=room.status not in (RoomStatus.COMPLETED, RoomStatus.ABANDONED),
     )
 
 
@@ -160,7 +168,8 @@ async def list_rooms():
                 player_count=room.get_player_count(),
                 status=room.status.value,
                 scenario=room.scenario,
-                is_joinable=room.status == RoomStatus.LOBBY and room.get_player_count() < 12
+                is_joinable=room.status == RoomStatus.LOBBY and room.get_player_count() < 12,
+                is_rejoinable=room.status not in (RoomStatus.COMPLETED, RoomStatus.ABANDONED),
             ))
     
     return rooms

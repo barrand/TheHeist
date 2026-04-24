@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'core/router.dart';
 import 'core/theme/app_theme.dart';
-import 'screens/landing_page.dart';
 
 void main() {
   runApp(const TheHeistApp());
@@ -11,11 +11,11 @@ class TheHeistApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'The Heist',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: const LandingPage(),
+      routerConfig: appRouter,
     );
   }
 }

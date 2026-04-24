@@ -2,26 +2,73 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/app_config.dart';
 
-/// WebSocket service for real-time multiplayer communication
+/// Connection lifecycle used by UI banners/toasts.
+enum WsConnectionState {
+  idle,           // never connected or fully torn down
+  connecting,     // initial connect in progress
+  connected,      // socket open, room_state received
+  reconnecting,   // dropped, auto-retrying with backoff
+  failed,         // retry budget exhausted / unrecoverable
+}
+
+/// Keys for persisting the client's identity across refreshes and new tabs.
+/// Having a stable player_id lets the server short-circuit name matching and
+/// attach to the exact same in-memory player slot on reconnect.
+class _PrefsKeys {
+  static const roomCode = 'heist_room_code';
+  static const playerName = 'heist_player_name';
+  static String playerId(String roomCode) => 'heist_player_id_$roomCode';
+}
+
+/// WebSocket service for real-time multiplayer communication.
+///
+/// Two capabilities were added for resilience:
+///   1. Persisted identity via SharedPreferences so a refresh rejoins silently.
+///   2. Exponential-backoff auto-reconnect with a public `connectionState`
+///      stream that UI components observe to show banners.
 class WebSocketService {
   WebSocketChannel? _channel;
   final String baseUrl;
   String? _roomCode;
   String? _playerId;
-  
-  // Message handlers
+  String? _playerName;
+
+  // Reconnect bookkeeping --------------------------------------------------
+  static const List<Duration> _backoffSchedule = [
+    Duration(milliseconds: 500),
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 15),
+  ];
+  int _reconnectAttempt = 0;
+  Timer? _reconnectTimer;
+  bool _wantsConnection = false; // true between connect() and disconnect()
+  bool _disposed = false;
+
+  // Message handlers -------------------------------------------------------
   final _messageController = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get messages => _messageController.stream;
-  
-  // Connection state
+
+  final _connectionStateController =
+      StreamController<WsConnectionState>.broadcast();
+  Stream<WsConnectionState> get connectionState =>
+      _connectionStateController.stream;
+  WsConnectionState _currentState = WsConnectionState.idle;
+  WsConnectionState get currentConnectionState => _currentState;
+
   bool _isConnected = false;
   bool get isConnected => _isConnected;
-  
-  // Specific message type streams
+
+  // Specific message-type streams -----------------------------------------
   final _roomStateController = StreamController<Map<String, dynamic>>.broadcast();
   final _playerJoinedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _playerDisconnectedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _playerReconnectedController = StreamController<Map<String, dynamic>>.broadcast();
   final _roleSelectedController = StreamController<Map<String, dynamic>>.broadcast();
   final _gameStartedController = StreamController<Map<String, dynamic>>.broadcast();
   final _taskCompletedController = StreamController<Map<String, dynamic>>.broadcast();
@@ -36,12 +83,13 @@ class WebSocketService {
   final _lobbyAdvancedController = StreamController<Map<String, dynamic>>.broadcast();
   final _lobbyRetreatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _narrativeBeatController = StreamController<Map<String, dynamic>>.broadcast();
-  
-  // Store the latest room state for late subscribers
+
   Map<String, dynamic>? _latestRoomState;
-  
+
   Stream<Map<String, dynamic>> get roomState => _roomStateController.stream;
   Stream<Map<String, dynamic>> get playerJoined => _playerJoinedController.stream;
+  Stream<Map<String, dynamic>> get playerDisconnected => _playerDisconnectedController.stream;
+  Stream<Map<String, dynamic>> get playerReconnected => _playerReconnectedController.stream;
   Stream<Map<String, dynamic>> get roleSelected => _roleSelectedController.stream;
   Stream<Map<String, dynamic>> get gameStarted => _gameStartedController.stream;
   Stream<Map<String, dynamic>> get taskCompleted => _taskCompletedController.stream;
@@ -56,77 +104,193 @@ class WebSocketService {
   Stream<Map<String, dynamic>> get lobbyAdvanced => _lobbyAdvancedController.stream;
   Stream<Map<String, dynamic>> get lobbyRetreated => _lobbyRetreatedController.stream;
   Stream<Map<String, dynamic>> get narrativeBeat => _narrativeBeatController.stream;
-  
-  // Get the latest room state (useful for late subscribers)
+
   Map<String, dynamic>? get latestRoomState => _latestRoomState;
-  
+
   WebSocketService({String? baseUrl}) : baseUrl = baseUrl ?? AppConfig.wsUrl;
-  
-  /// Connect to a room's WebSocket
-  Future<void> connect(String roomCode, String playerName) async {
-    if (_isConnected) {
-      await disconnect();
+
+  // ---------------------------------------------------------------------
+  // Persisted identity helpers
+  // ---------------------------------------------------------------------
+
+  /// Load last-known {roomCode, playerName, playerId}. Used by the router to
+  /// bootstrap a refresh-to-rejoin flow.
+  static Future<Map<String, String?>> loadLastSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final roomCode = prefs.getString(_PrefsKeys.roomCode);
+    final playerName = prefs.getString(_PrefsKeys.playerName);
+    final playerId = roomCode != null
+        ? prefs.getString(_PrefsKeys.playerId(roomCode))
+        : null;
+    return {
+      'roomCode': roomCode,
+      'playerName': playerName,
+      'playerId': playerId,
+    };
+  }
+
+  /// Look up only the persisted player_id for a specific room code. Used by
+  /// the router's deep-link path.
+  static Future<String?> loadPlayerIdForRoom(String roomCode) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_PrefsKeys.playerId(roomCode));
+  }
+
+  static Future<void> clearSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final roomCode = prefs.getString(_PrefsKeys.roomCode);
+    if (roomCode != null) {
+      await prefs.remove(_PrefsKeys.playerId(roomCode));
     }
-    
+    await prefs.remove(_PrefsKeys.roomCode);
+    await prefs.remove(_PrefsKeys.playerName);
+  }
+
+  Future<void> _persistSession() async {
+    if (_roomCode == null || _playerName == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_PrefsKeys.roomCode, _roomCode!);
+    await prefs.setString(_PrefsKeys.playerName, _playerName!);
+    if (_playerId != null) {
+      await prefs.setString(_PrefsKeys.playerId(_roomCode!), _playerId!);
+    }
+  }
+
+  void _emitState(WsConnectionState s) {
+    _currentState = s;
+    if (!_connectionStateController.isClosed) {
+      _connectionStateController.add(s);
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Connection lifecycle
+  // ---------------------------------------------------------------------
+
+  /// Connect to a room's WebSocket.
+  ///
+  /// [initialPlayerId] is optional — pass it when the caller already has an
+  /// authoritative id (e.g. host HTTP create_room response, or router restoring
+  /// from SharedPreferences). The server uses it to skip name-based matching
+  /// and attach to the exact same slot even if the name is duplicated.
+  Future<void> connect(
+    String roomCode,
+    String playerName, {
+    String? initialPlayerId,
+  }) async {
+    // Reset any prior connection state
+    if (_isConnected || _channel != null) {
+      await _closeChannel();
+    }
+    _reconnectTimer?.cancel();
+    _reconnectAttempt = 0;
+    _wantsConnection = true;
+
+    _roomCode = roomCode;
+    _playerName = playerName;
+    _playerId = initialPlayerId ?? await loadPlayerIdForRoom(roomCode);
+
+    await _persistSession();
+    await _openSocket();
+  }
+
+  Future<void> _openSocket() async {
+    if (_disposed || !_wantsConnection) return;
+
+    final roomCode = _roomCode;
+    final playerName = _playerName;
+    if (roomCode == null || playerName == null) return;
+
+    _emitState(_reconnectAttempt == 0
+        ? WsConnectionState.connecting
+        : WsConnectionState.reconnecting);
+
     try {
-      _roomCode = roomCode;
       final wsUrl = '$baseUrl/ws/$roomCode';
-      
-      debugPrint('🔌 Connecting to WebSocket: $wsUrl');
-      
+      debugPrint('🔌 Opening WebSocket: $wsUrl (attempt $_reconnectAttempt)');
       _channel = WebSocketChannel.connect(Uri.parse(wsUrl));
       _isConnected = true;
-      
-      // Listen to messages
+
       _channel!.stream.listen(
-        (message) {
-          _handleMessage(message);
-        },
+        _handleMessage,
         onError: (error) {
           debugPrint('❌ WebSocket error: $error');
-          _isConnected = false;
+          _onDisconnected();
         },
         onDone: () {
-          debugPrint('🔌 WebSocket disconnected');
-          _isConnected = false;
+          debugPrint('🔌 WebSocket closed (code=${_channel?.closeCode})');
+          _onDisconnected();
         },
+        cancelOnError: true,
       );
-      
-      // Send join message
-      await Future.delayed(const Duration(milliseconds: 100));
-      send({
+
+      // Small delay so the peer has the channel fully set up before our first send.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final payload = <String, dynamic>{
         'type': 'join_room',
         'room_code': roomCode,
         'player_name': playerName,
-      });
-      
-      debugPrint('✅ WebSocket connected');
+      };
+      if (_playerId != null) payload['player_id'] = _playerId;
+      send(payload);
+
+      debugPrint('✅ WebSocket join sent');
     } catch (e) {
-      debugPrint('❌ Failed to connect: $e');
-      _isConnected = false;
-      rethrow;
+      debugPrint('❌ Failed to open socket: $e');
+      _onDisconnected();
     }
   }
-  
-  /// Disconnect from WebSocket
-  Future<void> disconnect() async {
-    if (_channel != null) {
-      await _channel!.sink.close();
-      _channel = null;
-      _isConnected = false;
-      _roomCode = null;
-      _playerId = null;
-      debugPrint('🔌 WebSocket disconnected');
-    }
+
+  Future<void> _closeChannel() async {
+    try {
+      await _channel?.sink.close();
+    } catch (_) {}
+    _channel = null;
+    _isConnected = false;
   }
-  
-  /// Send a message to the server
-  void send(Map<String, dynamic> message) {
-    if (!_isConnected || _channel == null) {
-      debugPrint('❌ Cannot send - not connected');
+
+  void _onDisconnected() {
+    _isConnected = false;
+    _channel = null;
+
+    if (_disposed || !_wantsConnection) {
+      _emitState(WsConnectionState.idle);
       return;
     }
-    
+
+    // Schedule exponential-backoff reconnect
+    _reconnectTimer?.cancel();
+    final idx = _reconnectAttempt.clamp(0, _backoffSchedule.length - 1);
+    final delay = _backoffSchedule[idx];
+    _reconnectAttempt++;
+    _emitState(WsConnectionState.reconnecting);
+    debugPrint('⏱️ Reconnecting in ${delay.inMilliseconds}ms (attempt $_reconnectAttempt)');
+    _reconnectTimer = Timer(delay, _openSocket);
+  }
+
+  /// User-initiated disconnect (leave room). Stops auto-reconnect and clears
+  /// persisted session so a new tab won't try to rejoin.
+  Future<void> disconnect({bool clearSession = true}) async {
+    _wantsConnection = false;
+    _reconnectTimer?.cancel();
+    await _closeChannel();
+    if (clearSession) {
+      await WebSocketService.clearSession();
+    }
+    _roomCode = null;
+    _playerId = null;
+    _playerName = null;
+    _emitState(WsConnectionState.idle);
+    debugPrint('🔌 WebSocket disconnected (user)');
+  }
+
+  /// Send a message to the server.
+  void send(Map<String, dynamic> message) {
+    if (!_isConnected || _channel == null) {
+      debugPrint('❌ Cannot send ${message['type']} — not connected');
+      return;
+    }
     try {
       _channel!.sink.add(json.encode(message));
       debugPrint('📤 Sent: ${message['type']}');
@@ -134,52 +298,29 @@ class WebSocketService {
       debugPrint('❌ Error sending message: $e');
     }
   }
-  
-  /// Select a scenario (host only, lobby phase)
+
+  // Game actions ---------------------------------------------------------
+
   void selectScenario(String scenarioId) {
-    send({
-      'type': 'select_scenario',
-      'scenario_id': scenarioId,
-    });
+    send({'type': 'select_scenario', 'scenario_id': scenarioId});
   }
 
-  /// Advance from lobby to setup (host only)
-  void lobbyAdvance() {
-    send({'type': 'lobby_advance'});
-  }
+  void lobbyAdvance() => send({'type': 'lobby_advance'});
+  void lobbyRetreat() => send({'type': 'lobby_retreat'});
 
-  /// Retreat from setup back to lobby (host only)
-  void lobbyRetreat() {
-    send({'type': 'lobby_retreat'});
-  }
-
-  /// Select a role in lobby
   void selectRole(String role, {String difficulty = 'easy'}) {
     debugPrint('🎭 WS: Sending select_role with role: $role, difficulty: $difficulty');
-    send({
-      'type': 'select_role',
-      'role': role,
-      'difficulty': difficulty,
-    });
+    send({'type': 'select_role', 'role': role, 'difficulty': difficulty});
   }
-  
-  /// Start game (host only)
+
   void startGame(String scenario) {
-    send({
-      'type': 'start_game',
-      'scenario': scenario,
-    });
+    send({'type': 'start_game', 'scenario': scenario});
   }
-  
-  /// Complete a task
+
   void completeTask(String taskId) {
-    send({
-      'type': 'complete_task',
-      'task_id': taskId,
-    });
+    send({'type': 'complete_task', 'task_id': taskId});
   }
-  
-  /// Send NPC message
+
   void sendNPCMessage(String taskId, String npcId, String message) {
     send({
       'type': 'npc_message',
@@ -188,16 +329,11 @@ class WebSocketService {
       'message': message,
     });
   }
-  
-  /// Move to new location
+
   void moveLocation(String location) {
-    send({
-      'type': 'move_location',
-      'location': location,
-    });
+    send({'type': 'move_location', 'location': location});
   }
-  
-  /// Hand off item to another player
+
   void handoffItem(String itemId, String toPlayerId) {
     send({
       'type': 'handoff_item',
@@ -205,69 +341,45 @@ class WebSocketService {
       'to_player_id': toPlayerId,
     });
   }
-  
-  /// Search current room for items
-  void searchRoom() {
-    send({
-      'type': 'search_room',
-    });
-  }
-  
-  /// Pick up an item from search results
-  void pickupItem(String itemId) {
-    send({
-      'type': 'pickup_item',
-      'item_id': itemId,
-    });
-  }
-  
-  /// Use an item
-  void useItem(String itemId) {
-    send({
-      'type': 'use_item',
-      'item_id': itemId,
-    });
-  }
-  
-  /// Drop an item in current location
-  void dropItem(String itemId) {
-    send({
-      'type': 'drop_item',
-      'item_id': itemId,
-    });
-  }
-  
-  /// Handle incoming messages
+
+  void searchRoom() => send({'type': 'search_room'});
+  void pickupItem(String itemId) => send({'type': 'pickup_item', 'item_id': itemId});
+  void useItem(String itemId) => send({'type': 'use_item', 'item_id': itemId});
+  void dropItem(String itemId) => send({'type': 'drop_item', 'item_id': itemId});
+
+  // Message routing ------------------------------------------------------
+
   void _handleMessage(dynamic rawMessage) {
     try {
       final Map<String, dynamic> message = json.decode(rawMessage);
       final String type = message['type'] ?? 'unknown';
-      
-      debugPrint('📥 WS: Received message type: $type');
-      if (type == 'role_selected') {
-        debugPrint('📥 WS: role_selected full message: $message');
-      }
-      
-      // Emit to general stream
+
+      debugPrint('📥 WS: $type');
+
       _messageController.add(message);
-      
-      // Route to specific streams
+
       switch (type) {
         case 'room_state':
           _playerId = message['your_player_id'];
-          _latestRoomState = message; // Store for late subscribers
-          debugPrint('📥 WS: Room state received, my player ID: $_playerId');
-          debugPrint('📥 WS: is_host value: ${message['is_host']}');
+          _latestRoomState = message;
+          // Reaching room_state means we're fully joined; reset backoff and
+          // flip state to connected.
+          _reconnectAttempt = 0;
+          _emitState(WsConnectionState.connected);
+          _persistSession();
           _roomStateController.add(message);
           break;
         case 'player_joined':
-          debugPrint('📥 WS: Player joined: ${message['player']}');
           _playerJoinedController.add(message);
           break;
+        case 'player_disconnected':
+          _playerDisconnectedController.add(message);
+          break;
+        case 'player_reconnected':
+          _playerReconnectedController.add(message);
+          break;
         case 'role_selected':
-          debugPrint('📥 WS: Emitting to roleSelectedController stream');
           _roleSelectedController.add(message);
-          debugPrint('📥 WS: role_selected emitted to stream');
           break;
         case 'game_started':
           _gameStartedController.add(message);
@@ -288,36 +400,37 @@ class WebSocketService {
           _itemTransferredController.add(message);
           break;
         case 'item_dropped':
-          // Item was dropped - currently just logged
           debugPrint('📦 Item dropped: ${message['item_name']} in ${message['location']}');
           break;
         case 'scenario_selected':
           _scenarioSelectedController.add(message);
-          debugPrint('🎬 Scenario selected: ${message['scenario_id']}');
           break;
         case 'lobby_advanced':
           _lobbyAdvancedController.add(message);
-          debugPrint('➡️ Lobby advanced to setup');
           break;
         case 'lobby_retreated':
           _lobbyRetreatedController.add(message);
-          debugPrint('⬅️ Lobby retreated to lobby');
           break;
         case 'narrative_beat':
           _narrativeBeatController.add(message);
-          debugPrint('📖 Narrative beat: ${message['text']}');
           break;
         case 'scenario_generating':
           _scenarioGeneratingController.add(message);
-          debugPrint('🎲 Scenario generating: ${message['message']}');
           break;
         case 'info':
           _infoController.add(message);
-          debugPrint('ℹ️ Info: ${message['message']}');
           break;
         case 'error':
           _errorController.add(message);
-          debugPrint('❌ Error from server: ${message['message']}');
+          // Certain errors are fatal for this session (name taken,
+          // room not joinable) — server will close the socket right after.
+          // Stop auto-reconnect so we don't loop the error.
+          final code = message['code'] as String?;
+          if (code == 'name_taken' || code == 'room_not_joinable') {
+            _wantsConnection = false;
+            _reconnectTimer?.cancel();
+            _emitState(WsConnectionState.failed);
+          }
           break;
         default:
           debugPrint('⚠️ Unknown message type: $type');
@@ -326,19 +439,22 @@ class WebSocketService {
       debugPrint('❌ Error handling message: $e');
     }
   }
-  
-  /// Get current player ID
+
   String? get playerId => _playerId;
-  
-  /// Get current room code
   String? get roomCode => _roomCode;
-  
-  /// Dispose and clean up
+  String? get playerName => _playerName;
+
   void dispose() {
-    disconnect();
+    _disposed = true;
+    _wantsConnection = false;
+    _reconnectTimer?.cancel();
+    _closeChannel();
     _messageController.close();
+    _connectionStateController.close();
     _roomStateController.close();
     _playerJoinedController.close();
+    _playerDisconnectedController.close();
+    _playerReconnectedController.close();
     _roleSelectedController.close();
     _gameStartedController.close();
     _taskCompletedController.close();

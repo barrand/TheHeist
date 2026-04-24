@@ -15,6 +15,10 @@ class JoinRoomMessage(BaseModel):
     type: Literal["join_room"] = "join_room"
     room_code: str = Field(..., description="4-5 letter room code (e.g., 'APPLE', 'TIGER')")
     player_name: str = Field(..., description="Player's display name")
+    player_id: Optional[str] = Field(
+        None,
+        description="Optional stored player_id. If provided and present in the room, the server uses it for authoritative rejoin identity, skipping name-based matching.",
+    )
 
 
 class SelectRoleMessage(BaseModel):
@@ -93,6 +97,21 @@ class PlayerLeftMessage(BaseModel):
     """Broadcast when player leaves room"""
     type: Literal["player_left"] = "player_left"
     player_id: str = Field(..., description="Player who left")
+    player_name: str = Field(..., description="Player's name")
+
+
+class PlayerDisconnectedMessage(BaseModel):
+    """Broadcast when a player's connection is lost beyond the grace period.
+    Client UIs can show a '(dropped)' badge and exclude them from counts."""
+    type: Literal["player_disconnected"] = "player_disconnected"
+    player_id: str = Field(..., description="Player whose connection dropped")
+    player_name: str = Field(..., description="Player's name")
+
+
+class PlayerReconnectedMessage(BaseModel):
+    """Broadcast when a previously-disconnected player reconnects."""
+    type: Literal["player_reconnected"] = "player_reconnected"
+    player_id: str = Field(..., description="Player who reconnected")
     player_name: str = Field(..., description="Player's name")
 
 

@@ -4,6 +4,7 @@ import 'package:the_heist/core/app_config.dart';
 import 'package:the_heist/core/theme/app_colors.dart';
 import 'package:the_heist/core/theme/app_dimensions.dart';
 import 'package:the_heist/services/websocket_service.dart';
+import 'package:the_heist/widgets/common/connection_status_banner.dart';
 import 'package:the_heist/widgets/common/heist_primary_button.dart';
 import 'package:the_heist/widgets/common/top_toast.dart';
 import 'package:the_heist/models/item.dart';
@@ -596,6 +597,7 @@ class _GameScreenState extends State<GameScreen> {
           children: [
             Column(
               children: [
+                ConnectionStatusBanner(wsService: widget.wsService),
                 // Top bar - Location & Progress
                 _buildTopBar(completedCount, totalTasks),
                 

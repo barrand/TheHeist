@@ -2,10 +2,11 @@
 WebSocket API endpoints for real-time multiplayer
 """
 
+import asyncio
 import logging
 import json
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from typing import Dict, Any
+from typing import Dict, Any, Tuple
 
 from app.services.room_manager import get_room_manager
 from app.services.websocket_manager import get_ws_manager
@@ -23,6 +24,8 @@ from app.models.websocket import (
     SearchRoomMessage,
     PickupItemMessage,
     PlayerJoinedMessage,
+    PlayerDisconnectedMessage,
+    PlayerReconnectedMessage,
     RoleSelectedMessage,
     GameStartedMessage,
     TaskCompletedMessage,
@@ -41,6 +44,67 @@ from app.models.websocket import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
+
+# Disconnect grace period: when a WebSocket drops we wait this long before
+# broadcasting player_disconnected and (in LOBBY) freeing the slot. Gives
+# transient hiccups, tab throttling, and browser refreshes a chance to heal
+# silently via the auto-reconnect path.
+DISCONNECT_GRACE_SECONDS = 30
+
+# Pending disconnect timers keyed by (room_code, player_id). Each entry is
+# an asyncio.Task running _disconnect_after_grace. Creating a new entry cancels
+# the previous one automatically via the rejoin path.
+_disconnect_timers: Dict[Tuple[str, str], asyncio.Task] = {}
+
+
+def _cancel_disconnect_timer(room_code: str, player_id: str) -> bool:
+    """Cancel any pending disconnect grace timer for this player.
+    Returns True if a timer was cancelled (meaning we were within the grace window)."""
+    key = (room_code, player_id)
+    task = _disconnect_timers.pop(key, None)
+    if task and not task.done():
+        task.cancel()
+        logger.info(f"⏱️ Cancelled pending disconnect timer for {player_id} in room {room_code}")
+        return True
+    return False
+
+
+async def _disconnect_after_grace(room_code: str, player_id: str) -> None:
+    """Wait the grace window; if still disconnected, broadcast and (in LOBBY) free the slot."""
+    try:
+        await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
+    except asyncio.CancelledError:
+        return
+
+    room_manager = get_room_manager()
+    ws_manager = get_ws_manager()
+
+    room = room_manager.get_room(room_code)
+    if not room or player_id not in room.players:
+        _disconnect_timers.pop((room_code, player_id), None)
+        return
+
+    player = room.players[player_id]
+    # If they reconnected via a different code path, bail.
+    if player.connected:
+        _disconnect_timers.pop((room_code, player_id), None)
+        return
+
+    logger.info(f"⏱️ Grace period expired for {player.name} ({player_id}) in room {room_code}")
+
+    msg = PlayerDisconnectedMessage(
+        type="player_disconnected",
+        player_id=player_id,
+        player_name=player.name,
+    ).model_dump(mode='json')
+    await ws_manager.broadcast_to_room(room_code, msg)
+
+    # In LOBBY only, free the slot so someone else can take the name/seat.
+    # In SETUP/IN_PROGRESS we keep the slot so they can still rejoin by URL.
+    if room.status == RoomStatus.LOBBY:
+        room_manager.remove_player(room_code, player_id)
+
+    _disconnect_timers.pop((room_code, player_id), None)
 
 
 @router.websocket("/{room_code}")
@@ -67,51 +131,81 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
             message_type = data.get("type")
             
             if message_type == "join_room":
-                # Handle join room
                 player_name = data.get("player_name")
-                
-                # Get or create room (for E2E testing)
+                provided_pid = data.get("player_id")  # optional, from client localStorage
+
                 room = room_manager.get_room(room_code)
                 if not room:
-                    # Auto-create room if it doesn't exist (E2E testing support)
-                    # First joiner will become host
+                    # Auto-create room if it doesn't exist (E2E testing support).
+                    # First joiner becomes host.
                     from app.models.room import GameRoom
                     from app.models.room import RoomStatus as RoomStatusEnum
                     room = GameRoom(
                         room_code=room_code,
-                        host_id="",  # Will be assigned to first joiner
+                        host_id="",
                         players={},
                         status=RoomStatusEnum.LOBBY
                     )
                     room_manager.rooms[room_code] = room
                     logger.info(f"✨ Auto-created room {room_code} for first joiner {player_name}")
-                
-                # Check if rejoining
-                existing_player = None
-                for pid, player in room.players.items():
-                    if player.name == player_name:
-                        existing_player = pid
-                        break
-                
-                if existing_player:
-                    # Rejoin as existing player
-                    player_id = existing_player
+
+                # --- Join resolution ---------------------------------------------------
+                # Priority 1: authoritative rejoin via client-supplied player_id.
+                # Priority 2: name matches a player currently marked disconnected
+                #             (refresh-to-rejoin, or within grace window).
+                # Priority 3: name matches a currently-connected player -> REJECT.
+                # Priority 4: fresh join via room_manager.join_room (LOBBY only).
+                is_rejoin = False
+
+                if provided_pid and provided_pid in room.players:
+                    player_id = provided_pid
                     room.players[player_id].connected = True
-                    logger.info(f"🔄 Player {player_name} ({player_id}) rejoined room {room_code}")
+                    is_rejoin = True
+                    logger.info(f"🔁 Player {player_name} rejoined by player_id ({player_id}) in room {room_code}")
                 else:
-                    # Join as new player
-                    result = room_manager.join_room(room_code, player_name)
-                    if not result:
+                    name_match_disconnected = None
+                    name_match_connected = None
+                    for pid, p in room.players.items():
+                        if p.name == player_name:
+                            if p.connected:
+                                name_match_connected = pid
+                            else:
+                                name_match_disconnected = pid
+                            break
+
+                    if name_match_disconnected:
+                        player_id = name_match_disconnected
+                        room.players[player_id].connected = True
+                        is_rejoin = True
+                        logger.info(f"🔄 Player {player_name} ({player_id}) rejoined by name match in room {room_code}")
+                    elif name_match_connected:
+                        logger.warning(
+                            f"🚫 Rejecting duplicate-name join for '{player_name}' in room {room_code} "
+                            f"(existing connected player_id={name_match_connected})"
+                        )
                         await websocket.send_json({
                             "type": "error",
-                            "message": "Could not join room"
+                            "code": "name_taken",
+                            "message": f"The name \"{player_name}\" is already taken in this room. Pick another.",
                         })
                         await websocket.close()
                         return
-                    
-                    room, player_id = result
-                
-                # Register WebSocket connection
+                    else:
+                        result = room_manager.join_room(room_code, player_name)
+                        if not result:
+                            await websocket.send_json({
+                                "type": "error",
+                                "code": "room_not_joinable",
+                                "message": "Could not join room (it may be full, in progress, or closed).",
+                            })
+                            await websocket.close()
+                            return
+                        room, player_id = result
+
+                # Cancel any pending grace-period timer for this player
+                was_in_grace = _cancel_disconnect_timer(room_code, player_id)
+
+                # Register WebSocket connection (replaces any stale socket under same pid)
                 await ws_manager.connect(room_code, player_id, websocket)
                 
                 # Send room state to joining player
@@ -157,10 +251,16 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
                         await websocket.send_json(game_started_msg)
                         logger.info(f"✅ Sent game_started to late joiner {player_id}")
                 
-                # Broadcast player joined to others
-                if existing_player:
-                    # Rejoined - no broadcast needed
-                    pass
+                # Broadcast: new join gets player_joined; rejoin gets player_reconnected
+                # (only if the grace timer had already expired and we'd announced a drop,
+                # or just to unconditionally refresh any "(dropped)" pill in other clients).
+                if is_rejoin:
+                    reconnect_msg = PlayerReconnectedMessage(
+                        type="player_reconnected",
+                        player_id=player_id,
+                        player_name=room.players[player_id].name,
+                    ).model_dump(mode='json')
+                    await ws_manager.broadcast_to_room(room_code, reconnect_msg, exclude_player=player_id)
                 else:
                     player_joined = PlayerJoinedMessage(
                         type="player_joined",
@@ -171,7 +271,7 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
                         player_joined.model_dump(mode='json'),
                         exclude_player=player_id
                     )
-                
+
                 break  # Exit initial join loop
         
         # Main message handling loop
@@ -238,14 +338,27 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
         logger.error(f"WebSocket error: {e}", exc_info=True)
     
     finally:
-        # Clean up connection
+        # Clean up connection. We mark the player disconnected immediately but
+        # DO NOT broadcast player_disconnected right away — a grace period lets
+        # refresh/hiccup/auto-reconnect flows heal silently. After the grace
+        # period the timer will broadcast (and in LOBBY, free the slot).
         if player_id:
             ws_manager.disconnect(room_code, player_id)
-            
-            # Mark player as disconnected
+
             room = room_manager.get_room(room_code)
             if room and player_id in room.players:
                 room.players[player_id].connected = False
+
+                # Only schedule a timer if one isn't already pending for this player
+                key = (room_code, player_id)
+                if key not in _disconnect_timers or _disconnect_timers[key].done():
+                    logger.info(
+                        f"⏱️ Starting {DISCONNECT_GRACE_SECONDS}s disconnect grace for "
+                        f"{room.players[player_id].name} ({player_id}) in room {room_code}"
+                    )
+                    _disconnect_timers[key] = asyncio.create_task(
+                        _disconnect_after_grace(room_code, player_id)
+                    )
 
 
 async def handle_select_scenario(room_code: str, player_id: str, data: Dict[str, Any]) -> None:

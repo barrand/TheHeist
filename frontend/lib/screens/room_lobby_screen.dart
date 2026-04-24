@@ -9,6 +9,7 @@ import 'package:the_heist/models/scenario.dart';
 import 'package:the_heist/services/roles_service.dart';
 import 'package:the_heist/services/scenarios_service.dart';
 import 'package:the_heist/services/websocket_service.dart';
+import 'package:the_heist/widgets/common/connection_status_banner.dart';
 import 'package:the_heist/widgets/common/heist_primary_button.dart';
 import 'package:the_heist/widgets/common/top_toast.dart';
 import 'package:the_heist/widgets/common/section_header.dart';
@@ -86,9 +87,34 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
       _processRoomState(msg);
     }));
 
+    // Dedup player_joined by id — room_state and player_joined can race on
+    // rejoin, and duplicate slots inflate the "X of 12 players" counter.
     _subs.add(widget.wsService.playerJoined.listen((msg) {
-      setState(() => _players.add(msg['player']));
-      _showToast('${msg['player']['name']} joined');
+      final player = msg['player'] as Map<String, dynamic>?;
+      if (player == null) return;
+      setState(() {
+        _players.removeWhere((p) => p['id'] == player['id']);
+        _players.add(player);
+      });
+      _showToast('${player['name']} joined');
+    }));
+
+    _subs.add(widget.wsService.playerDisconnected.listen((msg) {
+      final pid = msg['player_id'];
+      setState(() {
+        final idx = _players.indexWhere((p) => p['id'] == pid);
+        if (idx != -1) _players[idx]['connected'] = false;
+      });
+      _showToast('${msg['player_name']} dropped', isError: true);
+    }));
+
+    _subs.add(widget.wsService.playerReconnected.listen((msg) {
+      final pid = msg['player_id'];
+      setState(() {
+        final idx = _players.indexWhere((p) => p['id'] == pid);
+        if (idx != -1) _players[idx]['connected'] = true;
+      });
+      _showToast('${msg['player_name']} reconnected');
     }));
 
     _subs.add(widget.wsService.scenarioSelected.listen((msg) {
@@ -107,8 +133,12 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   }
 
   void _processRoomState(Map<String, dynamic> message) {
+    final incoming =
+        List<Map<String, dynamic>>.from(message['players'] ?? []);
     setState(() {
-      _players = List<Map<String, dynamic>>.from(message['players'] ?? []);
+      // Authoritative merge: server decides who's in the room. Dedup handled
+      // implicitly because incoming already has unique ids.
+      _players = incoming;
       _myPlayerId = message['your_player_id'];
       final isHostValue = message['is_host'];
       _isHost = isHostValue == true || isHostValue == 'true' || isHostValue == 1;
@@ -188,28 +218,36 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: EdgeInsets.all(AppDimensions.space2XL),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildRoomCodeCard(),
-                SizedBox(height: AppDimensions.space2XL),
-                _buildScenarioSection(),
-                SizedBox(height: AppDimensions.space2XL),
-                const SectionHeader(text: 'Players'),
-                SizedBox(height: AppDimensions.spaceMD),
-                _buildPlayersList(),
-                SizedBox(height: AppDimensions.space2XL),
-                _buildContinueSection(),
-                SizedBox(height: AppDimensions.spaceLG),
-                _buildLeaveRoomButton(),
-              ],
+      body: Column(
+        children: [
+          ConnectionStatusBanner(wsService: widget.wsService),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: EdgeInsets.all(AppDimensions.space2XL),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildRoomCodeCard(),
+                      SizedBox(height: AppDimensions.space2XL),
+                      _buildScenarioSection(),
+                      SizedBox(height: AppDimensions.space2XL),
+                      const SectionHeader(text: 'Players'),
+                      SizedBox(height: AppDimensions.spaceMD),
+                      _buildPlayersList(),
+                      SizedBox(height: AppDimensions.space2XL),
+                      _buildContinueSection(),
+                      SizedBox(height: AppDimensions.spaceLG),
+                      _buildLeaveRoomButton(),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -390,6 +428,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           final player = entry.value;
           final isMe = player['id'] == _myPlayerId;
           final isPlayerHost = entry.key == 0;
+          final isConnected = player['connected'] != false;
 
           return Container(
             padding: EdgeInsets.all(AppDimensions.spaceLG),
@@ -405,12 +444,40 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
                 Text(isPlayerHost ? '👑' : '👤', style: const TextStyle(fontSize: 20)),
                 SizedBox(width: AppDimensions.spaceSM),
                 Expanded(
-                  child: Text(
-                    isMe ? 'You' : player['name'] ?? 'Unknown',
-                    style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w500),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          isMe ? 'You' : player['name'] ?? 'Unknown',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isConnected
+                                ? AppColors.textPrimary
+                                : AppColors.textTertiary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (!isConnected) ...[
+                        SizedBox(width: AppDimensions.spaceXS),
+                        Text(
+                          '(dropped)',
+                          style: TextStyle(
+                            color: AppColors.danger,
+                            fontSize: 12,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                Icon(Icons.circle, color: AppColors.success, size: 10),
+                Icon(
+                  Icons.circle,
+                  color: isConnected ? AppColors.success : AppColors.danger,
+                  size: 10,
+                ),
               ],
             ),
           );
