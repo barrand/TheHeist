@@ -46,3 +46,6 @@ backend/build_info.json
 
 # Prototype files (contains API keys for testing)
 prototype/
+
+# Firebase Hosting (local cache)
+.firebase/

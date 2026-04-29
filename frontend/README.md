@@ -4,35 +4,30 @@ A new Flutter project.
 
 ## Production URL
 
-Deployments use **Google Cloud Run**. The default hostname is long and includes your project number — that cannot be shortened on Google’s side.
-
 | | URL |
 |---|-----|
-| **Game (frontend)** | `https://heist-frontend-163385337021.us-west1.run.app` |
+| **Game (Firebase Hosting — short, easy to share)** | [https://theheist-game.web.app](https://theheist-game.web.app) |
+| **Game (Cloud Run — same build pipeline as backend)** | `https://heist-frontend-163385337021.us-west1.run.app` |
 | **API / WebSocket** | `https://heist-backend-163385337021.us-west1.run.app` |
 
-Pushes to `main` trigger Cloud Build (`cloudbuild.yaml`) and redeploy both services.
+The Flutter web client is built with `--dart-define=BACKEND_URL=…` pointing at the Cloud Run backend, so **Firebase Hosting only serves static files**; multiplayer still uses your existing backend.
 
-### A shorter, memorable link
+### Deploy updates to the short URL
 
-Use a **custom domain** you control (e.g. `play.yourdomain.com` or `theheist.example.com`):
+From the repo root (after `firebase login`):
 
-1. In [Cloud Run → your frontend service → Custom domains](https://console.cloud.google.com/run), map the hostname to `heist-frontend` in `us-west1`, **or** run:
+```bash
+chmod +x backend/scripts/deploy_firebase_hosting.sh
+./backend/scripts/deploy_firebase_hosting.sh
+```
 
-   ```bash
-   export GCP_PROJECT=gen-lang-client-0728820454
-   export REGION=us-west1
-   export SERVICE=heist-frontend
-   export DOMAIN=play.yourdomain.com
-   chmod +x backend/scripts/map_cloud_run_custom_domain.sh
-   ./backend/scripts/map_cloud_run_custom_domain.sh
-   ```
+Config: `firebase.json` + `.firebaserc` (default Firebase project `theheist-game`).
 
-2. Add the **DNS records** the command prints (A/AAAA, sometimes TXT) at your registrar.
+Pushes to `main` still trigger **Cloud Build** (`cloudbuild.yaml`) for the Docker/Cloud Run images; run the script above when you want the **`.web.app`** site to match a new frontend build.
 
-3. Wait for SSL provisioning (often 15–60 minutes after DNS propagates).
+### Custom domain on Cloud Run (optional)
 
-Share the custom URL with players; no app code changes are required.
+The default **Cloud Run** hostname cannot be shortened without your own domain. To map e.g. `play.yourdomain.com` to `heist-frontend`, see `backend/scripts/map_cloud_run_custom_domain.sh` and the [Cloud Run custom domains](https://cloud.google.com/run/docs/mapping-custom-domains) docs.
 
 ## Getting Started
 
