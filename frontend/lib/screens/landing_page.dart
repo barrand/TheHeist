@@ -57,13 +57,7 @@ class _LandingPageState extends State<LandingPage> {
       await wsService.connect(roomCode, name, initialPlayerId: playerId);
 
       debugPrint('⏳ Waiting for room_state message...');
-      await wsService.roomState.first.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () {
-          debugPrint('⚠️ Timeout waiting for room_state');
-          return <String, dynamic>{};
-        },
-      );
+      await firstOrEmpty(wsService.roomState);
       debugPrint('✅ Received room_state, navigating to lobby');
 
       if (context.mounted) {
@@ -105,17 +99,10 @@ class _LandingPageState extends State<LandingPage> {
 
       // Race room_state vs error — the server will send `name_taken` quickly
       // if the name clashes with a currently-connected player.
-      final roomStateFuture = wsService.roomState.first.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => <String, dynamic>{},
-      );
-      final errorFuture = wsService.errors.first.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => <String, dynamic>{},
-      );
-      final winner = await Future.any<Map<String, dynamic>>(
-        [roomStateFuture, errorFuture],
-      );
+      final winner = await Future.any<Map<String, dynamic>>([
+        firstOrEmpty(wsService.roomState),
+        firstOrEmpty(wsService.errors),
+      ]);
 
       if (winner['type'] == 'error') {
         await AppSession.clear();

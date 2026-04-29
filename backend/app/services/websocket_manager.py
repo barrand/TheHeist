@@ -5,7 +5,7 @@ Handles WebSocket connections and message broadcasting per room
 
 import logging
 import json
-from typing import Dict, Set, Optional
+from typing import Dict, Set, Optional, List
 from fastapi import WebSocket
 
 logger = logging.getLogger(__name__)
@@ -136,6 +136,12 @@ class WebSocketManager:
         logger.info(f"📢 Broadcast complete: {sent_count} players received the message")
         return sent_count
     
+    def get_room_connection_ids(self, room_code: str) -> List[str]:
+        """Player IDs that currently have an active WebSocket in this room."""
+        if room_code not in self.connections:
+            return []
+        return list(self.connections[room_code].keys())
+
     def get_connected_players(self, room_code: str) -> Set[str]:
         """
         Get set of connected player IDs for a room

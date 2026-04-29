@@ -1,4 +1,24 @@
+import 'dart:async';
+
 import '../services/websocket_service.dart';
+
+/// Await the first event on a stream, gracefully handling the cases where the
+/// stream closes without emitting (`Bad state: No element`) or never emits
+/// within [timeout]. In either case an empty map is returned, so callers can
+/// treat "no winner" as a neutral outcome instead of crashing on StateError.
+Future<Map<String, dynamic>> firstOrEmpty(
+  Stream<Map<String, dynamic>> stream, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  try {
+    return await stream.first.timeout(
+      timeout,
+      onTimeout: () => <String, dynamic>{},
+    );
+  } catch (_) {
+    return <String, dynamic>{};
+  }
+}
 
 /// Single source of truth for the active game session (the live WebSocket and
 /// the player's display name). Routes and screens read from here instead of

@@ -86,6 +86,13 @@ class WebSocketService {
 
   Map<String, dynamic>? _latestRoomState;
 
+  // Latest scenario_generating event — cached so a screen that mounts mid-
+  // generation (e.g. non-host who races the navigation-to-Scenario-Details
+  // and misses the first burst) can immediately show the progress modal.
+  // Cleared on game_started, lobby_retreated, or explicit reset.
+  Map<String, dynamic>? _latestScenarioGenerating;
+  bool _isGenerating = false;
+
   Stream<Map<String, dynamic>> get roomState => _roomStateController.stream;
   Stream<Map<String, dynamic>> get playerJoined => _playerJoinedController.stream;
   Stream<Map<String, dynamic>> get playerDisconnected => _playerDisconnectedController.stream;
@@ -106,6 +113,9 @@ class WebSocketService {
   Stream<Map<String, dynamic>> get narrativeBeat => _narrativeBeatController.stream;
 
   Map<String, dynamic>? get latestRoomState => _latestRoomState;
+
+  bool get isGenerating => _isGenerating;
+  Map<String, dynamic>? get latestScenarioGenerating => _latestScenarioGenerating;
 
   WebSocketService({String? baseUrl}) : baseUrl = baseUrl ?? AppConfig.wsUrl;
 
@@ -188,7 +198,23 @@ class WebSocketService {
 
     _roomCode = roomCode;
     _playerName = playerName;
-    _playerId = initialPlayerId ?? await loadPlayerIdForRoom(roomCode);
+
+    // Only reuse a persisted player_id if it was saved under the same player
+    // name. Protects against shared localStorage (same Chrome profile across
+    // tabs, browser sync, etc.) hijacking a different person's identity.
+    final prefs = await SharedPreferences.getInstance();
+    final savedName = prefs.getString(_PrefsKeys.playerName);
+    if (initialPlayerId != null) {
+      _playerId = initialPlayerId;
+    } else if (savedName == playerName) {
+      _playerId = await loadPlayerIdForRoom(roomCode);
+    } else {
+      _playerId = null;
+      // Clear stale identity — we're joining as a different person from this tab.
+      if (savedName != null) {
+        await prefs.remove(_PrefsKeys.playerId(roomCode));
+      }
+    }
 
     await _persistSession();
     await _openSocket();
@@ -308,6 +334,10 @@ class WebSocketService {
   void lobbyAdvance() => send({'type': 'lobby_advance'});
   void lobbyRetreat() => send({'type': 'lobby_retreat'});
 
+  /// Ask the server for a fresh [room_state] (authoritative player list + roles).
+  /// Used when Scenario Details mounts so we never rely on a stale join snapshot.
+  void requestRoomState() => send({'type': 'request_room_state'});
+
   void selectRole(String role, {String difficulty = 'easy'}) {
     debugPrint('🎭 WS: Sending select_role with role: $role, difficulty: $difficulty');
     send({'type': 'select_role', 'role': role, 'difficulty': difficulty});
@@ -379,9 +409,39 @@ class WebSocketService {
           _playerReconnectedController.add(message);
           break;
         case 'role_selected':
+          // Keep the cached room_state snapshot in sync so any screen that
+          // mounts later (and seeds from latestRoomState) sees fresh roles
+          // instead of the stale join-time snapshot.
+          final snapshot = message['players'];
+          if (snapshot is List && _latestRoomState != null) {
+            _latestRoomState = {
+              ..._latestRoomState!,
+              'players': snapshot,
+            };
+          } else if (_latestRoomState != null) {
+            final pid = message['player_id'];
+            final role = message['role'];
+            final difficulty = message['difficulty'];
+            final players =
+                List<Map<String, dynamic>>.from(_latestRoomState!['players'] ?? []);
+            final idx = players.indexWhere((p) => p['id'] == pid);
+            if (idx != -1) {
+              players[idx] = {
+                ...players[idx],
+                'role': role,
+                if (difficulty != null) 'difficulty': difficulty,
+              };
+              _latestRoomState = {
+                ..._latestRoomState!,
+                'players': players,
+              };
+            }
+          }
           _roleSelectedController.add(message);
           break;
         case 'game_started':
+          _isGenerating = false;
+          _latestScenarioGenerating = null;
           _gameStartedController.add(message);
           break;
         case 'task_completed':
@@ -409,12 +469,16 @@ class WebSocketService {
           _lobbyAdvancedController.add(message);
           break;
         case 'lobby_retreated':
+          _isGenerating = false;
+          _latestScenarioGenerating = null;
           _lobbyRetreatedController.add(message);
           break;
         case 'narrative_beat':
           _narrativeBeatController.add(message);
           break;
         case 'scenario_generating':
+          _isGenerating = true;
+          _latestScenarioGenerating = message;
           _scenarioGeneratingController.add(message);
           break;
         case 'info':

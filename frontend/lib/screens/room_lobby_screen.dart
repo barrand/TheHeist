@@ -45,6 +45,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   bool _scenariosLoading = true;
 
   final List<StreamSubscription> _subs = [];
+  bool _navigatedToDetails = false;
 
   @override
   void initState() {
@@ -127,6 +128,10 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
       _navigateToScenarioDetails();
     }));
 
+    // If we joined a room that's already in SETUP (e.g. deep-link refresh),
+    // the bootstrap will have seeded latestRoomState with status='setup'.
+    // `_processRoomState` handles that; nothing else needed here.
+
     _subs.add(widget.wsService.errors.listen((msg) {
       _showToast(msg['message'] ?? 'An error occurred', isError: true);
     }));
@@ -156,6 +161,24 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     }
   }
 
+  void _navigateToScenarioDetails() {
+    // Guard against re-navigation: after pushReplacement the lobby's
+    // subscriptions stay alive until the State is disposed, and any stray
+    // room_state (e.g. Scenario Details requesting fresh state on mount)
+    // would otherwise keep pushing new Scenario Details instances in a loop.
+    if (_navigatedToDetails || !mounted) return;
+    _navigatedToDetails = true;
+
+    // Cancel listeners immediately so nothing can trigger a second push
+    // during the route transition window.
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _subs.clear();
+
+    _doNavigateToScenarioDetails();
+  }
+
   void _showToast(String message, {bool isError = false}) {
     showTopToast(context, message, color: isError ? AppColors.danger : AppColors.success);
   }
@@ -179,7 +202,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     widget.wsService.lobbyAdvance();
   }
 
-  void _navigateToScenarioDetails() {
+  void _doNavigateToScenarioDetails() {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => ScenarioDetailsScreen(

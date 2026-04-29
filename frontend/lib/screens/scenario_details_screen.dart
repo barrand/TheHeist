@@ -5,12 +5,10 @@ import 'package:the_heist/core/theme/app_colors.dart';
 import 'package:the_heist/core/theme/app_dimensions.dart';
 import 'package:the_heist/models/role.dart';
 import 'package:the_heist/models/scenario.dart';
-import 'package:the_heist/services/backend_service.dart';
 import 'package:the_heist/services/websocket_service.dart';
 import 'package:the_heist/widgets/common/connection_status_banner.dart';
 import 'package:the_heist/widgets/common/heist_primary_button.dart';
 import 'package:the_heist/widgets/common/top_toast.dart';
-import 'package:the_heist/widgets/modals/role_selection_modal.dart';
 import 'package:the_heist/screens/game_screen.dart';
 import 'package:the_heist/screens/room_lobby_screen.dart';
 
@@ -50,8 +48,11 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
   String? _myRole;
   String _myDifficulty = 'medium';
 
-  List<Map<String, dynamic>> _quickScenarios = [];
-  bool _quickLoading = true;
+  // Role currently being claimed (waiting for server echo). While non-null,
+  // the corresponding chip shows a spinner. Cleared on role_selected echo for
+  // me, on error, or on timeout.
+  String? _pendingRoleClaim;
+  Timer? _pendingRoleTimer;
 
   bool _isGenerating = false;
   String _generationTitle = 'Building Your Scenario';
@@ -83,7 +84,28 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     _myPlayerId = widget.myPlayerId;
     _isHost = widget.isHost;
     _setupListeners();
-    _loadQuickScenarios();
+    // One frame after mount: pull authoritative room_state from the server.
+    // Fixes missed role_selected during navigation / stream timing, and
+    // replaces the stale all-null-roles snapshot from the lobby join.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.wsService.requestRoomState();
+
+      // If generation is already in flight (e.g. non-host just navigated in
+      // after host hit Start and we raced past the first broadcast), open
+      // the progress modal immediately using the cached latest event.
+      if (widget.wsService.isGenerating && !_isGenerating) {
+        final cached = widget.wsService.latestScenarioGenerating;
+        final text = cached?['message'] as String? ?? '🎯 Assembling your crew...';
+        setState(() {
+          _isGenerating = true;
+          _generationSteps.clear();
+          _generationSteps.add(text);
+          _generationTitle = 'Building Your Scenario';
+        });
+        _showGenerationModal();
+      }
+    });
   }
 
   @override
@@ -91,6 +113,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     for (final sub in _subs) {
       sub.cancel();
     }
+    _pendingRoleTimer?.cancel();
     super.dispose();
   }
 
@@ -113,7 +136,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       final player = msg['player'] as Map<String, dynamic>?;
       if (player == null) return;
       setState(() {
-        _players.removeWhere((p) => p['id'] == player['id']);
+        _players.removeWhere((p) => '${p['id']}' == '${player['id']}');
         _players.add(player);
       });
     }));
@@ -123,7 +146,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     _subs.add(widget.wsService.playerDisconnected.listen((msg) {
       final pid = msg['player_id'];
       setState(() {
-        final idx = _players.indexWhere((p) => p['id'] == pid);
+        final idx = _players.indexWhere((p) => '${p['id']}' == '${pid}');
         if (idx != -1) _players[idx]['connected'] = false;
       });
     }));
@@ -131,7 +154,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     _subs.add(widget.wsService.playerReconnected.listen((msg) {
       final pid = msg['player_id'];
       setState(() {
-        final idx = _players.indexWhere((p) => p['id'] == pid);
+        final idx = _players.indexWhere((p) => '${p['id']}' == '${pid}');
         if (idx != -1) _players[idx]['connected'] = true;
       });
     }));
@@ -141,14 +164,42 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
         final pid = msg['player_id'];
         final role = msg['role'];
         final difficulty = msg['difficulty'] ?? 'medium';
-        final idx = _players.indexWhere((p) => p['id'] == pid);
-        if (idx != -1) {
-          _players[idx]['role'] = role;
-          _players[idx]['difficulty'] = difficulty;
+
+        // Prefer the authoritative snapshot from the server when provided.
+        // Never replace with an empty list (would blank the UI). Coerce maps
+        // safely — a bad element must not throw and drop the whole message.
+        final snapshot = msg['players'];
+        var appliedSnapshot = false;
+        if (snapshot is List && snapshot.isNotEmpty) {
+          try {
+            final parsed = <Map<String, dynamic>>[];
+            for (final e in snapshot) {
+              if (e is Map) {
+                parsed.add(Map<String, dynamic>.from(e));
+              }
+            }
+            if (parsed.isNotEmpty) {
+              _players = parsed;
+              appliedSnapshot = true;
+            }
+          } catch (e) {
+            debugPrint('role_selected snapshot parse failed: $e');
+          }
         }
-        if (pid == _myPlayerId) {
+        if (!appliedSnapshot) {
+          final idx = _players.indexWhere((p) => '${p['id']}' == '${pid}');
+          if (idx != -1) {
+            _players[idx]['role'] = role;
+            _players[idx]['difficulty'] = difficulty;
+          }
+        }
+
+        if ('${pid}' == '${_myPlayerId}') {
           _myRole = (role == null || role == '') ? null : role;
           _myDifficulty = difficulty;
+          // Server confirmed our claim — clear the in-flight spinner.
+          _pendingRoleClaim = null;
+          _pendingRoleTimer?.cancel();
         }
       });
     }));
@@ -200,6 +251,14 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     }));
 
     _subs.add(widget.wsService.errors.listen((msg) {
+      // Role-claim rejections: clear the in-flight indicator so the chip
+      // returns to its previous state instead of appearing stuck/selected.
+      if (msg['code'] == 'role_unavailable') {
+        setState(() {
+          _pendingRoleClaim = null;
+          _pendingRoleTimer?.cancel();
+        });
+      }
       showTopToast(context, msg['message'] ?? 'Error', color: AppColors.danger);
     }));
   }
@@ -225,7 +284,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       // Re-derive my role from the authoritative player list
       if (_myPlayerId != null) {
         final me = _players.firstWhere(
-          (p) => p['id'] == _myPlayerId,
+          (p) => '${p['id']}' == '${_myPlayerId}',
           orElse: () => const {},
         );
         final serverRole = me['role'];
@@ -237,27 +296,32 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     });
   }
 
-  Future<void> _loadQuickScenarios() async {
-    final results = await BackendService().getQuickScenarios(_players.length);
-    if (!mounted) return;
-    setState(() {
-      _quickScenarios = results;
-      _quickLoading = false;
-    });
-  }
-
   // ---------------------------------------------------------------------------
   // Actions
   // ---------------------------------------------------------------------------
 
   void _claimRole(String roleId) {
-    final taken = _players.any((p) => p['role'] == roleId && p['id'] != _myPlayerId);
+    final taken = _players.any(
+      (p) => p['role'] == roleId && '${p['id']}' != '${_myPlayerId}',
+    );
     if (taken) {
       showTopToast(context, 'Role already taken', color: AppColors.danger);
       return;
     }
+    // Send to server, but do NOT flip _myRole optimistically. The server is
+    // the single source of truth: only on role_selected echo do we update UI.
+    // This prevents two tabs that both "won" the client-side race from both
+    // appearing selected when the server rejects one of them.
     widget.wsService.selectRole(roleId, difficulty: _myDifficulty);
-    setState(() => _myRole = roleId);
+
+    // Transient spinner so the click feels responsive. Auto-clears on echo,
+    // on error, or after a safety timeout.
+    setState(() => _pendingRoleClaim = roleId);
+    _pendingRoleTimer?.cancel();
+    _pendingRoleTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      setState(() => _pendingRoleClaim = null);
+    });
   }
 
   void _changeDifficulty(String d) {
@@ -481,24 +545,6 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     );
   }
 
-  void _openCustomRolePicker() {
-    final scenario = widget.availableScenarios.firstWhere(
-      (s) => s.scenarioId == widget.scenarioId,
-      orElse: () => widget.availableScenarios.first,
-    );
-    showDialog(
-      context: context,
-      builder: (_) => RoleSelectionModal(
-        availableRoles: widget.availableRoles,
-        currentRole: _myRole,
-        players: _players,
-        onSelectRole: _claimRole,
-        initialGender: 'female',
-        roleDisplayNames: scenario.roleDisplayNames,
-      ),
-    );
-  }
-
   void _dismissGenerationModal() {
     _modalSub?.cancel();
     _modalSub = null;
@@ -633,11 +679,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
                     children: [
                       _buildScenarioHeader(scenario),
                       SizedBox(height: AppDimensions.space2XL),
-                      if (!_quickLoading && _quickScenarios.isNotEmpty) ...[
-                        _buildQuickStartSection(),
-                        SizedBox(height: AppDimensions.space2XL),
-                      ],
-                      _buildCustomSection(),
+                      _buildRolePicker(),
                       SizedBox(height: AppDimensions.space2XL),
                       if (_myRole != null) ...[
                         _buildDifficultySelector(),
@@ -698,34 +740,6 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     );
   }
 
-  Widget _buildQuickStartSection() {
-    final readyScenarios = _quickScenarios.where((q) => q['ready'] == true).toList();
-    if (readyScenarios.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.flash_on, color: AppColors.accentPrimary, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              'QUICK START',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Ready to play — no wait!',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        ),
-        SizedBox(height: AppDimensions.spaceMD),
-        for (final qs in readyScenarios) _buildQuickCard(qs),
-      ],
-    );
-  }
-
   String _roleChipLabel(String roleId) {
     final scenario = widget.availableScenarios.firstWhere(
       (s) => s.scenarioId == widget.scenarioId,
@@ -740,35 +754,6 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
     return role.name;
   }
 
-  Widget _buildQuickCard(Map<String, dynamic> qs) {
-    final roles = List<String>.from(qs['roles'] ?? []);
-
-    return Container(
-      margin: EdgeInsets.only(bottom: AppDimensions.spaceMD),
-      padding: EdgeInsets.all(AppDimensions.spaceLG),
-      decoration: BoxDecoration(
-        color: AppColors.bgSecondary,
-        borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
-        border: Border.all(color: AppColors.accentPrimary.withAlpha(128)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${_players.length} Players',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          SizedBox(height: AppDimensions.spaceMD),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: roles.map((roleId) => _buildRoleChip(roleId)).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildRoleChip(String roleId) {
     final role = widget.availableRoles.firstWhere(
       (r) => r.roleId == roleId,
@@ -780,87 +765,158 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       orElse: () => {},
     );
     final isClaimed = claimedBy.isNotEmpty;
-    final isMe = isClaimed && claimedBy['id'] == _myPlayerId;
-    final claimerName = isClaimed ? (isMe ? 'You' : claimedBy['name'] ?? '?') : null;
+    final isMe = isClaimed && '${claimedBy['id']}' == '${_myPlayerId}';
+    final isPending = _pendingRoleClaim == roleId && !isClaimed;
+    final claimerName = isClaimed
+        ? (isMe
+            ? 'You'
+            : (claimedBy['name'] != null ? claimedBy['name'].toString() : '?'))
+        : (isPending ? 'CLAIMING…' : null);
 
     final gender = _genderFor(roleId);
 
+    final tappable = !isClaimed && _pendingRoleClaim == null;
     return GestureDetector(
-      onTap: isClaimed ? null : () => _claimRole(roleId),
-      child: Container(
-        width: 140,
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        decoration: BoxDecoration(
-          color: isMe
-              ? AppColors.accentPrimary.withAlpha(40)
-              : isClaimed
-                  ? AppColors.bgTertiary
-                  : AppColors.bgSecondary,
-          borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
-          border: Border.all(
+      onTap: tappable ? () => _claimRole(roleId) : null,
+      child: Opacity(
+        opacity: (isClaimed && !isMe) ? 0.55 : 1.0,
+        child: Container(
+          width: 110,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          decoration: BoxDecoration(
             color: isMe
-                ? AppColors.accentPrimary
+                ? AppColors.accentPrimary.withAlpha(40)
                 : isClaimed
-                    ? AppColors.borderSubtle
-                    : AppColors.accentPrimary.withAlpha(128),
-            width: isMe ? 2 : 1,
+                    ? AppColors.bgTertiary
+                    : AppColors.bgSecondary,
+            borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
+            border: Border.all(
+              color: isMe
+                  ? AppColors.accentPrimary
+                  : isClaimed
+                      ? AppColors.borderSubtle
+                      : AppColors.accentPrimary.withAlpha(128),
+              width: isMe ? 2 : 1,
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
-              child: Image.asset(
-                'assets/static/${roleId}_$gender.png',
-                width: 112,
-                height: 112,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  width: 112,
-                  height: 112,
-                  alignment: Alignment.center,
-                  child: Text(role.icon, style: const TextStyle(fontSize: 48)),
+          child: Column(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
+                child: Image.asset(
+                  'assets/static/${roleId}_$gender.png',
+                  width: 88,
+                  height: 88,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 88,
+                    height: 88,
+                    alignment: Alignment.center,
+                    child: Text(role.icon, style: const TextStyle(fontSize: 40)),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _roleChipLabel(roleId),
-              style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              claimerName ?? 'CLAIM',
-              style: TextStyle(
-                color: isClaimed
-                    ? (isMe ? AppColors.accentPrimary : AppColors.textSecondary)
-                    : AppColors.accentPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+              const SizedBox(height: 6),
+              Text(
+                _roleChipLabel(roleId),
+                style: TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              _buildClaimButton(
+                isMe: isMe,
+                isClaimed: isClaimed,
+                isPending: isPending,
+                claimerName: claimerName,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildCustomSection() {
+  Widget _buildClaimButton({
+    required bool isMe,
+    required bool isClaimed,
+    required bool isPending,
+    required String? claimerName,
+  }) {
+    final Color bg;
+    final Color fg;
+    final String label;
+
+    if (isMe) {
+      bg = AppColors.accentPrimary;
+      fg = Colors.white;
+      label = 'YOU';
+    } else if (isClaimed) {
+      bg = AppColors.bgPrimary;
+      fg = AppColors.textSecondary;
+      label = claimerName ?? 'TAKEN';
+    } else if (isPending) {
+      bg = AppColors.bgTertiary;
+      fg = AppColors.textSecondary;
+      label = '…';
+    } else {
+      bg = AppColors.accentPrimary.withAlpha(46);
+      fg = AppColors.accentPrimary;
+      label = 'CLAIM';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label.toUpperCase(),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+
+  /// Inline role grid — every available role shown as a small chip with an
+  /// image, a name, and a CLAIM/YOU/TAKEN button. Tapping an unclaimed role
+  /// claims it immediately over WS; already-claimed roles render disabled with
+  /// the claimer's name. No modal, no extra step.
+  Widget _buildRolePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(Icons.palette, color: AppColors.textTertiary, size: 20),
+            Icon(Icons.person, color: AppColors.accentPrimary, size: 20),
             const SizedBox(width: 8),
             Text(
-              'CUSTOM GAME',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1),
+              'SELECT YOUR ROLE',
+              style: TextStyle(
+                color: AppColors.textTertiary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1,
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _myRole == null
+              ? 'Tap a crew member to claim them.'
+              : 'You can tap another role to switch.',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         SizedBox(height: AppDimensions.spaceMD),
         Container(
@@ -870,72 +926,12 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
             borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
             border: Border.all(color: AppColors.borderSubtle),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Choose any role with any scenario.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Icon(Icons.schedule, size: 14, color: AppColors.textSecondary),
-                  const SizedBox(width: 4),
-                  Text(
-                    '~7 min to generate',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-              if (_myRole != null) ...[
-                SizedBox(height: AppDimensions.spaceMD),
-                Text(
-                  'YOUR ROLE',
-                  style: TextStyle(
-                    color: AppColors.textTertiary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppDimensions.spaceMD,
-                    vertical: AppDimensions.spaceSM,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.accentPrimary.withAlpha(26),
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
-                    border: Border.all(color: AppColors.accentPrimary.withAlpha(100)),
-                  ),
-                  child: Text(
-                    _roleChipLabel(_myRole!),
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-              SizedBox(height: AppDimensions.spaceMD),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _openCustomRolePicker,
-                  icon: Icon(_myRole != null ? Icons.swap_horiz : Icons.person_add, size: 18),
-                  label: Text(_myRole != null ? 'Change Role' : 'Choose Your Role'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.accentPrimary,
-                    side: BorderSide(color: AppColors.accentPrimary),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
-              ),
-            ],
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: widget.availableRoles
+                .map((r) => _buildRoleChip(r.roleId))
+                .toList(),
           ),
         ),
       ],

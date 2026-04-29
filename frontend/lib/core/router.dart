@@ -139,18 +139,14 @@ class _RoomBootstrapState extends State<_RoomBootstrap> {
       return;
     }
 
-    // Wait for room_state OR an error (name_taken / room_not_joinable)
-    final roomStateFuture = ws.roomState.first.timeout(
-      const Duration(seconds: 5),
-      onTimeout: () => <String, dynamic>{},
-    );
-    final errorFuture = ws.errors.first.timeout(
-      const Duration(seconds: 5),
-      onTimeout: () => <String, dynamic>{},
-    );
-    final winner = await Future.any<Map<String, dynamic>>(
-      [roomStateFuture, errorFuture],
-    );
+    // Wait for room_state OR an error (name_taken / room_not_joinable). Use
+    // firstOrEmpty so a stream that closes before emitting doesn't throw
+    // "Bad state: No element" (e.g. a refresh that tears down the old WS while
+    // we're still listening to it).
+    final winner = await Future.any<Map<String, dynamic>>([
+      firstOrEmpty(ws.roomState),
+      firstOrEmpty(ws.errors),
+    ]);
 
     if (winner['type'] == 'error') {
       // Fall back to prompt (name taken or similar)

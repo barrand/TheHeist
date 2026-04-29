@@ -150,7 +150,10 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
                     logger.info(f"✨ Auto-created room {room_code} for first joiner {player_name}")
 
                 # --- Join resolution ---------------------------------------------------
-                # Priority 1: authoritative rejoin via client-supplied player_id.
+                # Priority 1: authoritative rejoin via client-supplied player_id
+                #             (ONLY if the typed name matches the slot's name —
+                #             guards against leaked/shared localStorage across
+                #             different people on the same device).
                 # Priority 2: name matches a player currently marked disconnected
                 #             (refresh-to-rejoin, or within grace window).
                 # Priority 3: name matches a currently-connected player -> REJECT.
@@ -158,11 +161,25 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
                 is_rejoin = False
 
                 if provided_pid and provided_pid in room.players:
-                    player_id = provided_pid
-                    room.players[player_id].connected = True
-                    is_rejoin = True
-                    logger.info(f"🔁 Player {player_name} rejoined by player_id ({player_id}) in room {room_code}")
-                else:
+                    slot = room.players[provided_pid]
+                    if slot.name == player_name:
+                        player_id = provided_pid
+                        slot.connected = True
+                        is_rejoin = True
+                        logger.info(
+                            f"🔁 Player {player_name} rejoined by player_id ({player_id}) in room {room_code}"
+                        )
+                    else:
+                        # The client supplied a player_id whose slot belongs to
+                        # someone else (leaked/shared localStorage). Ignore the
+                        # pid entirely and fall through to name-based resolution.
+                        logger.warning(
+                            f"⚠️ Ignoring stale player_id {provided_pid} (slot belongs to "
+                            f"'{slot.name}') for joiner '{player_name}' in room {room_code}"
+                        )
+                        provided_pid = None
+
+                if not is_rejoin:
                     name_match_disconnected = None
                     name_match_connected = None
                     for pid, p in room.players.items():
@@ -288,6 +305,9 @@ async def websocket_endpoint(websocket: WebSocket, room_code: str):
             elif message_type == "lobby_advance":
                 await handle_lobby_advance(room_code, player_id)
 
+            elif message_type == "request_room_state":
+                await handle_request_room_state(room_code, player_id)
+
             elif message_type == "lobby_retreat":
                 await handle_lobby_retreat(room_code, player_id)
 
@@ -408,6 +428,46 @@ async def handle_lobby_advance(room_code: str, player_id: str) -> None:
     })
     logger.info(f"➡️ Room {room_code} advanced to SETUP by {player_id}")
 
+    # Everyone still has the room_state from their original lobby join (roles
+    # were all null). Push a fresh authoritative snapshot so Scenario Details and
+    # any late listeners start from the same server truth before role picks.
+    players_payload = [p.model_dump(mode="json") for p in room.players.values()]
+    conn_ids = ws_manager.get_room_connection_ids(room_code)
+    for pid in conn_ids:
+        rs = RoomStateMessage(
+            type="room_state",
+            room_code=room_code,
+            players=players_payload,
+            scenario=room.scenario,
+            status=room.status.value,
+            your_player_id=pid,
+            is_host=room.is_host(pid),
+        ).model_dump(mode="json")
+        await ws_manager.send_to_player(room_code, pid, rs)
+    logger.info(
+        f"📤 Refreshed room_state to {len(conn_ids)} socket(s) after SETUP for room {room_code}"
+    )
+
+
+async def handle_request_room_state(room_code: str, player_id: str) -> None:
+    """Client asks for a fresh room_state (e.g. Scenario Details mounted after a missed WS event)."""
+    room_manager = get_room_manager()
+    ws_manager = get_ws_manager()
+    room = room_manager.get_room(room_code)
+    if not room or player_id not in room.players:
+        return
+    rs = RoomStateMessage(
+        type="room_state",
+        room_code=room_code,
+        players=[p.model_dump(mode="json") for p in room.players.values()],
+        scenario=room.scenario,
+        status=room.status.value,
+        your_player_id=player_id,
+        is_host=room.is_host(player_id),
+    ).model_dump(mode="json")
+    await ws_manager.send_to_player(room_code, player_id, rs)
+    logger.debug(f"📤 request_room_state → room_state for {player_id} in {room_code}")
+
 
 async def handle_lobby_retreat(room_code: str, player_id: str) -> None:
     """Host retreats from setup back to lobby (re-opens room, clears roles)"""
@@ -439,9 +499,16 @@ async def handle_select_role(room_code: str, player_id: str, data: Dict[str, Any
     success = room_manager.set_player_role(room_code, player_id, role)
     if not success:
         logger.warning(f"❌ Role selection failed for {player_id} - role {role} (already taken or game started)")
+        # Also echo the authoritative current state back to this player so any
+        # optimistic UI update can roll back immediately.
+        room = room_manager.get_room(room_code)
+        current_role = room.players[player_id].role if room and player_id in room.players else None
         await ws_manager.send_to_player(room_code, player_id, {
             "type": "error",
-            "message": "Could not select role (already taken or game started)"
+            "code": "role_unavailable",
+            "message": f"'{role}' is already taken. Pick another role.",
+            "role": role,
+            "current_role": current_role,
         })
         return
     
@@ -462,7 +529,12 @@ async def handle_select_role(room_code: str, player_id: str, data: Dict[str, Any
     )
     
     role_dict = role_selected.model_dump(mode='json')
-    logger.info(f"📤 Broadcasting role_selected message")
+    # Attach an authoritative snapshot of every player's current role so any
+    # client that missed earlier role_selected events (e.g. navigated mid-flow,
+    # reconnected after a blip, mounted a new screen with a stale cache) can
+    # fully resync its UI from this single broadcast.
+    role_dict["players"] = [p.model_dump(mode='json') for p in room.players.values()]
+    logger.info(f"📤 Broadcasting role_selected message with {len(role_dict['players'])} player snapshot")
     await ws_manager.broadcast_to_room(room_code, role_dict)
 
 
