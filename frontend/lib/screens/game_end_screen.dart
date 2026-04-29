@@ -102,11 +102,12 @@ class GameEndScreen extends StatelessWidget {
               ),
               SizedBox(height: AppDimensions.spaceSM),
               Text(
-                '🚨 BUSTED 🚨',
+                'BUSTED',
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                   color: AppColors.danger,
+                  letterSpacing: 4,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -146,11 +147,12 @@ class GameEndScreen extends StatelessWidget {
                 ),
                 SizedBox(height: AppDimensions.spaceSM),
                 Text(
-                  '🎉 THE CREW CELEBRATES 🎉',
+                  'THE CREW CELEBRATES',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: AppColors.success,
+                    letterSpacing: 2,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -164,11 +166,12 @@ class GameEndScreen extends StatelessWidget {
   
   Widget _buildHeadline() {
     return Text(
-      success ? '🎉 HEIST COMPLETE! 🎉' : '❌ HEIST FAILED ❌',
+      success ? 'HEIST COMPLETE' : 'HEIST FAILED',
       style: TextStyle(
-        fontSize: 28,
-        fontWeight: FontWeight.bold,
+        fontSize: 30,
+        fontWeight: FontWeight.w800,
         color: success ? AppColors.success : AppColors.danger,
+        letterSpacing: 3,
       ),
       textAlign: TextAlign.center,
     );

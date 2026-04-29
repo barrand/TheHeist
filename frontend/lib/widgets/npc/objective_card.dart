@@ -47,11 +47,11 @@ class ObjectiveCard extends StatelessWidget {
     final completedCount = objectives.where((o) => o.isCompleted).length;
     
     if (completedCount == objectives.length) {
-      return '🎯 OBJECTIVES COMPLETE 🎉';
+      return 'OBJECTIVES COMPLETE';
     } else if (objectives.length == 1) {
-      return '🎯 YOUR OBJECTIVE ${objectives.first.confidence == ConfidenceLevel.high ? '✅' : ''}';
+      return 'YOUR OBJECTIVE';
     } else {
-      return '🎯 WHAT THE TEAM NEEDS';
+      return 'WHAT THE TEAM NEEDS';
     }
   }
 

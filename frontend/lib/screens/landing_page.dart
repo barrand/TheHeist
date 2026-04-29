@@ -1,9 +1,11 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/app_config.dart';
 import '../core/session.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_dimensions.dart';
+import '../core/theme/app_theme.dart';
 import '../widgets/common/heist_primary_button.dart';
 import '../widgets/common/heist_secondary_button.dart';
 import '../widgets/common/heist_text_field.dart';
@@ -26,9 +28,21 @@ class _LandingPageState extends State<LandingPage> {
   final RoomService _roomService = RoomService();
   bool _isLoading = false;
 
+  /// Curated rotation of cinematic backdrops — different feel each visit.
+  static const List<String> _heroBackdrops = [
+    'assets/static/museum_gala_vault.png',
+    'assets/static/casino_vault_night.png',
+    'assets/static/senso_ji_temple_heist.png',
+    'assets/static/mansion_panic_room.png',
+    'assets/static/art_gallery_swap.png',
+  ];
+
+  late final String _heroImage;
+
   @override
   void initState() {
     super.initState();
+    _heroImage = _heroBackdrops[Random().nextInt(_heroBackdrops.length)];
     // Clear any stale session when returning to landing so a duplicate-name
     // test on the same laptop starts fresh. Router-driven deep links are
     // unaffected because the router reads prefs directly on /room/:code.
@@ -257,137 +271,268 @@ class _LandingPageState extends State<LandingPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
-      body: _isLoading
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(color: AppColors.accentPrimary),
-                  SizedBox(height: AppDimensions.spaceMD),
-                  Text(
-                    'Connecting...',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
-                ],
-              ),
-            )
-          : SafeArea(
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: AppDimensions.maxWidthMobile,
+      body: _isLoading ? _buildLoadingView() : _buildHero(context),
+    );
+  }
+
+  Widget _buildLoadingView() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(color: AppColors.accentPrimary),
+          SizedBox(height: AppDimensions.spaceLG),
+          Text(
+            'Connecting…',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
           ),
-          margin: EdgeInsets.symmetric(
-            horizontal: AppDimensions.containerPadding,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Spacer(flex: 2),
+        ],
+      ),
+    );
+  }
 
-              Text(
-                'THE HEIST 🎭',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                  letterSpacing: 2,
-                ),
-              ),
+  Widget _buildHero(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isCompact = size.width < 520;
+    final titleSize = isCompact ? 56.0 : 84.0;
 
-              SizedBox(height: AppDimensions.spaceMD),
-
-              Text(
-                'Collaborative Heist Game',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  color: AppColors.textSecondary,
-                  letterSpacing: 0.5,
-                ),
-              ),
-
-              SizedBox(height: AppDimensions.space3XL),
-
-              HeistPrimaryButton(
-                text: 'CREATE ROOM',
-                icon: Icons.add_circle_outline,
-                onPressed: () => _onCreateRoom(context),
-              ),
-
-              SizedBox(height: AppDimensions.spaceLG),
-
-              HeistSecondaryButton(
-                text: 'JOIN ROOM',
-                icon: Icons.login,
-                onPressed: () => _onJoinRoom(context),
-              ),
-
-              Spacer(flex: 3),
-
-              TextButton(
-                onPressed: () => _onHowToPlay(context),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'How to Play',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
-                    SizedBox(width: AppDimensions.spaceXS),
-                    Icon(
-                      Icons.info_outline,
-                      color: AppColors.textSecondary,
-                      size: AppDimensions.iconMD,
-                    ),
-                  ],
-                ),
-              ),
-
-              SizedBox(height: AppDimensions.spaceSM),
-
-              Text(
-                'v0.1.0',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-
-              SizedBox(height: AppDimensions.spaceLG),
-
-              TextButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const NpcTestScreen()),
-                ),
-                icon: const Icon(Icons.chat, size: 14),
-                label: const Text('NPC Tester', style: TextStyle(fontSize: 12)),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.textTertiary,
-                ),
-              ),
-              if (AppConfig.debugMode) ...[
-                TextButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const MinigameHubScreen()),
-                  ),
-                  icon: const Icon(Icons.gamepad, size: 14),
-                  label: const Text('Minigame Hub', style: TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textTertiary,
-                  ),
-                ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Cinematic backdrop
+        Image.asset(
+          _heroImage,
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+        ),
+        // Dark/violet vignette so text is always legible
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppColors.bgPrimary.withValues(alpha: 0.92),
+                AppColors.bgPrimary.withValues(alpha: 0.62),
+                AppColors.bgPrimary.withValues(alpha: 0.95),
               ],
-            ],
+              stops: const [0.0, 0.45, 1.0],
+            ),
           ),
         ),
+        // Subtle violet wash
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment.center,
+              radius: 1.1,
+              colors: [
+                AppColors.accentDark.withValues(alpha: 0.18),
+                Colors.transparent,
+              ],
+            ),
+          ),
+        ),
+        // Content
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppDimensions.containerPadding,
+                    vertical: AppDimensions.space2XL,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildOverlineBadge(),
+                      SizedBox(height: AppDimensions.spaceLG),
+                      _buildTitle(titleSize),
+                      SizedBox(height: AppDimensions.spaceLG),
+                      _buildTagline(),
+                      SizedBox(height: AppDimensions.space3XL),
+                      HeistPrimaryButton(
+                        text: 'CREATE ROOM',
+                        icon: Icons.add_rounded,
+                        onPressed: () => _onCreateRoom(context),
+                      ),
+                      SizedBox(height: AppDimensions.spaceMD),
+                      HeistSecondaryButton(
+                        text: 'JOIN ROOM',
+                        icon: Icons.login_rounded,
+                        onPressed: () => _onJoinRoom(context),
+                      ),
+                      SizedBox(height: AppDimensions.space3XL),
+                      _buildFooter(context),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOverlineBadge() {
+    return Center(
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.spaceMD,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.accentPrimary.withValues(alpha: 0.12),
+          border: Border.all(
+            color: AppColors.accentPrimary.withValues(alpha: 0.45),
+            width: 1,
+          ),
+          borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+        ),
+        child: Text(
+          'MULTIPLAYER  •  COOPERATIVE',
+          style: TextStyle(
+            color: AppColors.accentLight,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 2.4,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTitle(double size) {
+    final base = Theme.of(context).textTheme.displayLarge ?? const TextStyle();
+    final style = base.copyWith(
+      fontSize: size,
+      height: 0.95,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -2,
+      color: Colors.white,
+      shadows: [
+        Shadow(color: AppColors.glowAccent, blurRadius: 24),
+      ],
+    );
+
+    return ShaderMask(
+      shaderCallback: (rect) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          AppColors.textPrimary,
+          AppColors.accentLight,
+          AppColors.accentPrimary,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(rect),
+      child: Text('THE HEIST', textAlign: TextAlign.center, style: style),
+    );
+  }
+
+  Widget _buildTagline() {
+    return Text(
+      'A real-time cooperative puzzle for 2–12 thieves.\nPick your role. Pull the job. Don\'t get caught.',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: AppColors.textSecondary,
+        fontSize: 15,
+        height: 1.5,
+        letterSpacing: 0.1,
+      ),
+    );
+  }
+
+  Widget _buildFooter(BuildContext context) {
+    return Column(
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppDimensions.spaceSM,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _footerLink(
+              label: 'How to Play',
+              icon: Icons.info_outline_rounded,
+              onTap: () => _onHowToPlay(context),
+            ),
+            _footerDot(),
+            _footerLink(
+              label: 'NPC Tester',
+              icon: Icons.forum_outlined,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NpcTestScreen()),
+              ),
+            ),
+            if (AppConfig.debugMode) ...[
+              _footerDot(),
+              _footerLink(
+                label: 'Minigame Hub',
+                icon: Icons.sports_esports_outlined,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MinigameHubScreen()),
+                ),
+              ),
+            ],
+          ],
+        ),
+        SizedBox(height: AppDimensions.spaceMD),
+        Text(
+          'v0.2.0',
+          style: AppTheme.monoStyle(
+            fontSize: 10,
+            color: AppColors.textTertiary,
+            letterSpacing: 1.6,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _footerLink({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: AppColors.textSecondary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _footerDot() {
+    return Container(
+      width: 3,
+      height: 3,
+      decoration: BoxDecoration(
+        color: AppColors.textTertiary,
+        shape: BoxShape.circle,
       ),
     );
   }

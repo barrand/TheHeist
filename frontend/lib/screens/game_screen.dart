@@ -879,12 +879,12 @@ class _GameScreenState extends State<GameScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '🎯 TEAM OBJECTIVE',
+            'TEAM OBJECTIVE',
             style: TextStyle(
               color: AppColors.accentPrimary,
               fontSize: 12,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.6,
             ),
           ),
           SizedBox(height: AppDimensions.spaceSM),

@@ -96,7 +96,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       // the progress modal immediately using the cached latest event.
       if (widget.wsService.isGenerating && !_isGenerating) {
         final cached = widget.wsService.latestScenarioGenerating;
-        final text = cached?['message'] as String? ?? '🎯 Assembling your crew...';
+        final text = cached?['message'] as String? ?? 'Assembling your crew…';
         setState(() {
           _isGenerating = true;
           _generationSteps.clear();
@@ -344,7 +344,7 @@ class _ScenarioDetailsScreenState extends State<ScenarioDetailsScreen> {
       _generationTitle = 'Starting the Heist';
       _generationSteps
         ..clear()
-        ..add('🎯 Assembling your crew...');
+        ..add('Assembling your crew…');
     });
     _showGenerationModal();
   }
