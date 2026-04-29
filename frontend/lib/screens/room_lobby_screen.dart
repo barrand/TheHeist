@@ -13,7 +13,6 @@ import 'package:the_heist/services/websocket_service.dart';
 import 'package:the_heist/widgets/common/connection_status_banner.dart';
 import 'package:the_heist/widgets/common/heist_primary_button.dart';
 import 'package:the_heist/widgets/common/top_toast.dart';
-import 'package:the_heist/widgets/common/section_header.dart';
 import 'package:the_heist/widgets/modals/scenario_selection_modal.dart';
 import 'package:the_heist/screens/scenario_details_screen.dart';
 
@@ -230,16 +229,29 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
       appBar: AppBar(
-        title: const Text('Room Lobby'),
-        backgroundColor: AppColors.bgSecondary,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text(
+          'LOBBY',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textTertiary,
+            letterSpacing: 3,
+          ),
+        ),
+        centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.exit_to_app),
+            icon: Icon(Icons.logout_rounded, color: AppColors.textSecondary),
             onPressed: () {
               widget.wsService.disconnect();
               Navigator.of(context).pop();
             },
+            tooltip: 'Leave Room',
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
@@ -249,23 +261,26 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
             child: SafeArea(
               top: false,
               child: SingleChildScrollView(
-                child: Padding(
-                  padding: EdgeInsets.all(AppDimensions.space2XL),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildRoomCodeCard(),
-                      SizedBox(height: AppDimensions.space2XL),
-                      _buildScenarioSection(),
-                      SizedBox(height: AppDimensions.space2XL),
-                      const SectionHeader(text: 'Players'),
-                      SizedBox(height: AppDimensions.spaceMD),
-                      _buildPlayersList(),
-                      SizedBox(height: AppDimensions.space2XL),
-                      _buildContinueSection(),
-                      SizedBox(height: AppDimensions.spaceLG),
-                      _buildLeaveRoomButton(),
-                    ],
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Padding(
+                      padding: EdgeInsets.all(AppDimensions.space2XL),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildRoomCodeCard(),
+                          SizedBox(height: AppDimensions.space2XL),
+                          _buildScenarioSection(),
+                          SizedBox(height: AppDimensions.space2XL),
+                          _buildPlayersHeader(),
+                          SizedBox(height: AppDimensions.spaceMD),
+                          _buildPlayersList(),
+                          SizedBox(height: AppDimensions.space2XL),
+                          _buildContinueSection(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -276,80 +291,151 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     );
   }
 
-  Widget _buildRoomCodeCard() {
-    return Container(
-      padding: EdgeInsets.all(AppDimensions.containerPadding),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.bgSecondary,
-            AppColors.bgElevated,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
-        border: Border.all(color: AppColors.accentPrimary, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.glowAccent,
-            blurRadius: 18,
-            spreadRadius: -4,
-          ),
+  Widget _sectionLabel(String text, {IconData? icon}) {
+    return Row(
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 14, color: AppColors.accentPrimary),
+          const SizedBox(width: 8),
         ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ROOM CODE',
-                  style: TextStyle(
-                    color: AppColors.textTertiary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.roomCode,
-                  style: AppTheme.monoStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.accentPrimary,
-                    letterSpacing: 6,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${_players.length} of 12 players',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
+        Text(
+          text,
+          style: TextStyle(
+            color: AppColors.textTertiary,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.8,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlayersHeader() {
+    return Row(
+      children: [
+        Expanded(child: _sectionLabel('CREW', icon: Icons.groups_rounded)),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.bgSecondary,
+            border: Border.all(color: AppColors.borderSubtle),
+            borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+          ),
+          child: Text(
+            '${_players.length} / 12',
+            style: AppTheme.monoStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+              letterSpacing: 1,
             ),
           ),
-          IconButton(
-            icon: Icon(Icons.copy_rounded, color: AppColors.accentLight, size: 24),
-            onPressed: _copyRoomCode,
-            tooltip: 'Copy Room Code',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRoomCodeCard() {
+    return InkWell(
+      onTap: _copyRoomCode,
+      borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+      child: Container(
+        padding: EdgeInsets.all(AppDimensions.containerPadding),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.bgSecondary,
+              AppColors.bgElevated,
+            ],
           ),
-        ],
+          borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+          border: Border.all(
+            color: AppColors.accentPrimary.withValues(alpha: 0.6),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.glowAccent,
+              blurRadius: 22,
+              spreadRadius: -6,
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ROOM CODE',
+                    style: TextStyle(
+                      color: AppColors.textTertiary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.roomCode,
+                    style: AppTheme.monoStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.accentLight,
+                      letterSpacing: 7,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tap to copy • Share with your crew',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.accentPrimary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+              ),
+              child: Icon(
+                Icons.copy_rounded,
+                color: AppColors.accentLight,
+                size: 18,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildScenarioSection() {
     if (_scenariosLoading) {
-      return Center(child: CircularProgressIndicator(color: AppColors.accentPrimary));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Center(
+          child: CircularProgressIndicator(color: AppColors.accentPrimary),
+        ),
+      );
     }
     if (_availableScenarios.isEmpty) {
-      return Center(child: Text('No scenarios available', style: TextStyle(color: AppColors.textSecondary)));
+      return Center(
+        child: Text(
+          'No scenarios available',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+      );
     }
 
     final selectedScenario = _availableScenarios.firstWhere(
@@ -362,94 +448,144 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
       children: [
         Row(
           children: [
-            const Text('🎬', style: TextStyle(fontSize: 20)),
-            const SizedBox(width: 8),
-            Text(
-              'SCENARIO',
-              style: TextStyle(
-                color: AppColors.textTertiary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 1,
-              ),
+            Expanded(
+              child: _sectionLabel('SCENARIO', icon: Icons.theaters_rounded),
             ),
+            if (_isHost)
+              Text(
+                'TAP TO CHANGE',
+                style: TextStyle(
+                  color: AppColors.accentLight,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.6,
+                ),
+              ),
           ],
         ),
         SizedBox(height: AppDimensions.spaceMD),
-        InkWell(
-          onTap: _isHost
-              ? () {
-                  showDialog(
-                    context: context,
-                    builder: (_) => ScenarioSelectionModal(
-                      availableScenarios: _availableScenarios,
-                      currentScenarioId: _selectedScenarioId,
-                      availableRoles: _availableRoles,
-                      onSelectScenario: _onSelectScenario,
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _isHost
+                ? () {
+                    showDialog(
+                      context: context,
+                      builder: (_) => ScenarioSelectionModal(
+                        availableScenarios: _availableScenarios,
+                        currentScenarioId: _selectedScenarioId,
+                        availableRoles: _availableRoles,
+                        onSelectScenario: _onSelectScenario,
+                      ),
+                    );
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: _isHost
+                        ? AppColors.accentPrimary.withValues(alpha: 0.45)
+                        : AppColors.borderSubtle,
+                    width: 1,
+                  ),
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+                ),
+                child: Stack(
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Image.asset(
+                        'assets/static/${selectedScenario.scenarioId}.png',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: AppColors.bgTertiary,
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.theaters_rounded,
+                            color: AppColors.textTertiary,
+                            size: 48,
+                          ),
+                        ),
+                      ),
                     ),
-                  );
-                }
-              : null,
-          borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
-          child: Container(
-            padding: EdgeInsets.all(AppDimensions.spaceLG),
-            decoration: BoxDecoration(
-              color: AppColors.bgSecondary,
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
-              border: Border.all(
-                color: _isHost ? AppColors.accentPrimary : AppColors.borderSubtle,
-                width: _isHost ? 2 : 1,
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.transparent,
+                              AppColors.bgPrimary.withValues(alpha: 0.45),
+                              AppColors.bgPrimary.withValues(alpha: 0.95),
+                            ],
+                            stops: const [0.35, 0.7, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 14,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            selectedScenario.name.toUpperCase(),
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black.withValues(alpha: 0.6),
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            selectedScenario.objective,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 13,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_isHost)
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.bgPrimary.withValues(alpha: 0.65),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.swap_horiz_rounded,
+                            color: AppColors.accentLight,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
-                  child: Image.asset(
-                    'assets/static/${selectedScenario.scenarioId}.png',
-                    width: 80,
-                    height: 80,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 80,
-                      height: 80,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.bgTertiary,
-                        borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
-                      ),
-                      child: Text(selectedScenario.themeIcon, style: const TextStyle(fontSize: 40)),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        selectedScenario.name,
-                        style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        selectedScenario.objective,
-                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (_isHost) Icon(Icons.chevron_right, color: AppColors.textSecondary),
-              ],
             ),
           ),
         ),
-        if (_isHost) ...[
-          const SizedBox(height: 4),
-          Text('Tap to browse all scenarios', style: TextStyle(color: AppColors.textTertiary, fontSize: 12)),
-        ],
       ],
     );
   }
@@ -457,14 +593,34 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   Widget _buildPlayersList() {
     if (_players.isEmpty) {
       return Container(
-        padding: EdgeInsets.all(AppDimensions.spaceLG),
+        padding: EdgeInsets.symmetric(
+          vertical: AppDimensions.spaceXL,
+          horizontal: AppDimensions.spaceLG,
+        ),
         decoration: BoxDecoration(
           color: AppColors.bgSecondary,
-          borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
+          borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+          border: Border.all(color: AppColors.borderSubtle),
         ),
-        child: Text(
-          'Waiting for players...',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14, fontStyle: FontStyle.italic),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.accentPrimary,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Text(
+              'Waiting for players to join…',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 14,
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -472,7 +628,8 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.bgSecondary,
-        borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
+        borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+        border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Column(
         children: _players.asMap().entries.map((entry) {
@@ -480,9 +637,13 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           final isMe = player['id'] == _myPlayerId;
           final isPlayerHost = entry.key == 0;
           final isConnected = player['connected'] != false;
+          final name = (player['name'] as String?) ?? 'Unknown';
 
           return Container(
-            padding: EdgeInsets.all(AppDimensions.spaceLG),
+            padding: EdgeInsets.symmetric(
+              horizontal: AppDimensions.spaceLG,
+              vertical: AppDimensions.spaceMD,
+            ),
             decoration: BoxDecoration(
               border: Border(
                 bottom: entry.key < _players.length - 1
@@ -492,42 +653,62 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
             ),
             child: Row(
               children: [
-                Text(isPlayerHost ? '👑' : '👤', style: const TextStyle(fontSize: 20)),
-                SizedBox(width: AppDimensions.spaceSM),
+                _buildPlayerAvatar(name, isPlayerHost: isPlayerHost, connected: isConnected),
+                SizedBox(width: AppDimensions.spaceMD),
                 Expanded(
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Text(
-                          isMe ? 'You' : player['name'] ?? 'Unknown',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isConnected
-                                ? AppColors.textPrimary
-                                : AppColors.textTertiary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              isMe ? '$name (you)' : name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isConnected
+                                    ? AppColors.textPrimary
+                                    : AppColors.textTertiary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
-                        ),
+                          if (isPlayerHost) ...[
+                            const SizedBox(width: 8),
+                            _buildBadge('HOST', AppColors.accentPrimary),
+                          ],
+                        ],
                       ),
                       if (!isConnected) ...[
-                        SizedBox(width: AppDimensions.spaceXS),
+                        const SizedBox(height: 2),
                         Text(
-                          '(dropped)',
+                          'Disconnected',
                           style: TextStyle(
                             color: AppColors.danger,
-                            fontSize: 12,
-                            fontStyle: FontStyle.italic,
+                            fontSize: 11,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                Icon(
-                  Icons.circle,
-                  color: isConnected ? AppColors.success : AppColors.danger,
-                  size: 10,
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: isConnected ? AppColors.success : AppColors.danger,
+                    shape: BoxShape.circle,
+                    boxShadow: isConnected
+                        ? [
+                            BoxShadow(
+                              color: AppColors.success.withValues(alpha: 0.5),
+                              blurRadius: 6,
+                            ),
+                          ]
+                        : null,
+                  ),
                 ),
               ],
             ),
@@ -537,25 +718,89 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     );
   }
 
+  Widget _buildPlayerAvatar(
+    String name, {
+    required bool isPlayerHost,
+    required bool connected,
+  }) {
+    final initial = name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
+    return Container(
+      width: 38,
+      height: 38,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isPlayerHost
+              ? [AppColors.accentPrimary, AppColors.accentDark]
+              : [AppColors.bgTertiary, AppColors.bgElevated],
+        ),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: isPlayerHost ? AppColors.accentLight : AppColors.borderMedium,
+          width: 1,
+        ),
+      ),
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: isPlayerHost ? AppColors.bgPrimary : AppColors.textPrimary,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(AppDimensions.radiusSM),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.0,
+        ),
+      ),
+    );
+  }
+
   Widget _buildContinueSection() {
     if (!_isHost) {
       return Container(
-        padding: EdgeInsets.all(AppDimensions.spaceMD),
+        padding: EdgeInsets.all(AppDimensions.spaceLG),
         decoration: BoxDecoration(
           color: AppColors.bgSecondary,
-          borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
+          borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
+          border: Border.all(color: AppColors.borderSubtle),
         ),
         child: Row(
           children: [
             SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accentPrimary),
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.accentPrimary,
+              ),
             ),
-            const SizedBox(width: 12),
-            Text(
-              'Waiting for host to continue...',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 14, fontStyle: FontStyle.italic),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                'Waiting for host to start the briefing…',
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 14,
+                ),
+              ),
             ),
           ],
         ),
@@ -565,24 +810,32 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     final canContinue = _players.length >= 2;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!canContinue)
           Container(
             padding: EdgeInsets.all(AppDimensions.spaceMD),
             margin: EdgeInsets.only(bottom: AppDimensions.spaceMD),
             decoration: BoxDecoration(
-              color: AppColors.danger.withAlpha(26),
+              color: AppColors.warning.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(AppDimensions.radiusMD),
-              border: Border.all(color: AppColors.danger.withAlpha(128)),
+              border: Border.all(
+                color: AppColors.warning.withValues(alpha: 0.45),
+              ),
             ),
             child: Row(
               children: [
-                Icon(Icons.warning, color: AppColors.danger, size: 20),
-                const SizedBox(width: 8),
+                Icon(Icons.info_outline_rounded,
+                    color: AppColors.warning, size: 18),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Need at least ${2 - _players.length} more player to continue',
-                    style: TextStyle(color: AppColors.danger, fontSize: 14, fontWeight: FontWeight.w500),
+                    'Need at least ${2 - _players.length} more crew member to continue.',
+                    style: TextStyle(
+                      color: AppColors.warning,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -592,32 +845,20 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: AppDimensions.spaceSM),
             child: Text(
-              'When your crew is here, hit Continue',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              'When the whole crew is in, continue to the briefing.',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
               textAlign: TextAlign.center,
             ),
           ),
         HeistPrimaryButton(
-          text: 'Continue',
+          text: 'CONTINUE',
           onPressed: canContinue ? _onContinue : null,
-          icon: Icons.arrow_forward,
+          icon: Icons.arrow_forward_rounded,
         ),
       ],
-    );
-  }
-
-  Widget _buildLeaveRoomButton() {
-    return Center(
-      child: TextButton(
-        onPressed: () {
-          widget.wsService.disconnect();
-          Navigator.of(context).pop();
-        },
-        child: Text(
-          'Leave Room',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14, decoration: TextDecoration.underline),
-        ),
-      ),
     );
   }
 }
