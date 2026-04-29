@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:the_heist/core/app_config.dart';
 import 'package:the_heist/core/theme/app_colors.dart';
 import 'package:the_heist/core/theme/app_dimensions.dart';
+import 'package:the_heist/core/theme/app_theme.dart';
 import 'package:the_heist/models/role.dart';
 import 'package:the_heist/models/scenario.dart';
 import 'package:the_heist/services/roles_service.dart';
@@ -279,9 +280,23 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     return Container(
       padding: EdgeInsets.all(AppDimensions.containerPadding),
       decoration: BoxDecoration(
-        color: AppColors.bgSecondary,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.bgSecondary,
+            AppColors.bgElevated,
+          ],
+        ),
         borderRadius: BorderRadius.circular(AppDimensions.radiusLG),
-        border: Border.all(color: AppColors.accentPrimary, width: 2),
+        border: Border.all(color: AppColors.accentPrimary, width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.glowAccent,
+            blurRadius: 18,
+            spreadRadius: -4,
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -290,24 +305,37 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Room Code: ${widget.roomCode}',
+                  'ROOM CODE',
                   style: TextStyle(
+                    color: AppColors.textTertiary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  widget.roomCode,
+                  style: AppTheme.monoStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.accentPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 4,
+                    letterSpacing: 6,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '(${_players.length} of 12 players)',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                  '${_players.length} of 12 players',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
           ),
           IconButton(
-            icon: Icon(Icons.copy, color: AppColors.accentPrimary, size: 28),
+            icon: Icon(Icons.copy_rounded, color: AppColors.accentLight, size: 24),
             onPressed: _copyRoomCode,
             tooltip: 'Copy Room Code',
           ),

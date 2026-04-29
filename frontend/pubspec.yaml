@@ -53,6 +53,9 @@ dependencies:
   # URL-based routing for refresh-to-rejoin and shareable room links
   go_router: ^14.6.2
 
+  # Google Fonts (Space Grotesk + Inter) for modern typography
+  google_fonts: ^6.2.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
